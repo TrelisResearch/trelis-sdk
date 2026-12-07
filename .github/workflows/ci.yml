@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Run Python SDK & plugin test suites
+        run: |
+          uv run --directory python --extra dev pytest -q
+          uv run --directory plugins/livekit-plugins-trelis --extra dev pytest -q
+          uv run --directory plugins/pipecat-trelis --extra dev pytest -q
+
+  typescript:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build and test TypeScript SDK
+        run: |
+          cd typescript
+          npm ci || npm install
+          npm test

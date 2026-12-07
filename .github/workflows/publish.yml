@@ -1,0 +1,41 @@
+name: Publish Packages
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  publish-pypi:
+    runs-on: ubuntu-24.04
+    if: ${{ vars.PYPI_PUBLISH_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Build & publish Python packages to PyPI
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          for pkg in python plugins/livekit-plugins-trelis plugins/pipecat-trelis; do
+            rm -rf "$pkg/dist"
+            uv build --directory "$pkg"
+            uv publish --directory "$pkg" "$pkg/dist/*"
+          done
+
+  publish-npm:
+    runs-on: ubuntu-24.04
+    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - name: Build & publish @trelis/sdk to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          cd typescript
+          npm install
+          npm test
+          npm publish --access public
