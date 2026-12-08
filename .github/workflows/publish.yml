@@ -4,27 +4,120 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Python packages to publish via PyPI Trusted Publishing"
+        type: choice
+        default: plugins_only
+        options:
+          - all
+          - plugins_only
+          - trelis
+          - livekit-plugins-trelis
+          - pipecat-trelis
+      publish_npm:
+        description: "Also publish @trelis/sdk to npm"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
-  publish-pypi:
+  build-python:
     runs-on: ubuntu-24.04
-    if: ${{ vars.PYPI_PUBLISH_ENABLED == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - name: Build & publish Python packages to PyPI
-        env:
-          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+      - name: Test and build Python distributions
         run: |
           for pkg in python plugins/livekit-plugins-trelis plugins/pipecat-trelis; do
+            uv run --directory "$pkg" --extra dev pytest -q
             rm -rf "$pkg/dist"
             uv build --directory "$pkg"
-            uv publish --directory "$pkg" "$pkg/dist/*"
           done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-trelis
+          path: python/dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-livekit-plugins-trelis
+          path: plugins/livekit-plugins-trelis/dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-pipecat-trelis
+          path: plugins/pipecat-trelis/dist/*
+
+  publish-pypi-trelis:
+    needs: build-python
+    runs-on: ubuntu-24.04
+    if: >-
+      (github.event_name == 'push' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'trelis'))
+    environment:
+      name: pypi
+      url: https://pypi.org/p/trelis
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-trelis
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
+
+  publish-pypi-livekit:
+    needs: build-python
+    runs-on: ubuntu-24.04
+    if: >-
+      (github.event_name == 'push' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'plugins_only' || inputs.packages == 'livekit-plugins-trelis'))
+    environment:
+      name: pypi
+      url: https://pypi.org/p/livekit-plugins-trelis
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-livekit-plugins-trelis
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
+
+  publish-pypi-pipecat:
+    needs: build-python
+    runs-on: ubuntu-24.04
+    if: >-
+      (github.event_name == 'push' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'plugins_only' || inputs.packages == 'pipecat-trelis'))
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pipecat-trelis
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-pipecat-trelis
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
 
   publish-npm:
     runs-on: ubuntu-24.04
-    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
+    if: >-
+      (github.event_name == 'push' && vars.NPM_PUBLISH_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_npm == true)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
