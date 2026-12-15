@@ -18,10 +18,7 @@ Add pending publishers for the two new plugin packages:
 1. `livekit-plugins-trelis` (pending publisher)
 2. `pipecat-trelis` (pending publisher)
 
-For the core Python SDK package (`python/pyproject.toml`), note that `trelis` already exists on PyPI up to `1.3.0` (from `TrelisResearch/trelis-jupyter-assistant`). Before publishing `python/`, either:
-
-- attach Trusted Publishing on the existing `trelis` PyPI project and bump `python/pyproject.toml` to `2.0.0`, or
-- rename `python/pyproject.toml` to `trelis-sdk` and register `trelis-sdk` as a pending publisher.
+The core Python SDK package (`python/pyproject.toml`) publishes as `trelis` from `2.0.0`, taking over the existing `trelis` PyPI project (versions up to `1.3.0` came from `TrelisResearch/trelis-jupyter-assistant`). Add the Trusted Publisher on the existing project at `https://pypi.org/manage/project/trelis/settings/publishing/` with the values above.
 
 ### Publishing
 
