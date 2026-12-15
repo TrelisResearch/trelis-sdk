@@ -1,16 +1,16 @@
 # Trelis SDK & Voice Agent Plugins
 
-Official client libraries and real-time voice-agent plugins for **[Trelis](https://trelis.com)** (`https://api.trelis.com`).
+Official client libraries and real-time voice-agent plugins for **[Trelis Speech API](https://trelis.com/api/)** (`https://api.trelis.com`) with strict Zero Data Retention (AICPA SOC 2 Type I engaged with Sensiba LLP).
 
-> Get an instant sandbox key (no card required via GitHub/Google sign-in) at **[console.trelis.com](https://console.trelis.com)**.
+> Get an instant no-card sandbox key (GitHub or Google sign-in) at **[console.trelis.com](https://console.trelis.com)**. Live pricing: [api.trelis.com/v1/pricing](https://api.trelis.com/v1/pricing) | Agent reference: [trelis.com/llms.txt](https://trelis.com/llms.txt).
 
 ## Packages
 
 | Package | Directory | Purpose |
 | --- | --- | --- |
-| **`trelis`** | [`python/`](./python) | Sync & async Python SDK (separation, multi-speaker ASR, batch ASR, Tara, TTS, Gemma, WebSockets, webhooks) |
+| **`trelis`** | [`python/`](./python) | Sync & async Python SDK (batch & streaming ASR, live diarization, 48 kHz speaker separation, Tara Hindi/Hinglish, WebSockets, webhooks) |
 | **`@trelis/sdk`** | [`typescript/`](./typescript) | Zero-dependency TypeScript / ESM SDK for Node 18+ and browsers |
-| **`livekit-plugins-trelis`** | [`plugins/livekit-plugins-trelis/`](./plugins/livekit-plugins-trelis) | LiveKit Agents `STT`, `TTS`, and `create_llm()` plugin <a id="voice-agent-plugins"></a> |
+| **`livekit-plugins-trelis`** | [`plugins/livekit-plugins-trelis/`](./plugins/livekit-plugins-trelis) | LiveKit Agents `STT` (480 ms causal streaming ASR + turn detection), `TTS`, and `create_llm()` <a id="voice-agent-plugins"></a> |
 | **`pipecat-trelis`** | [`plugins/pipecat-trelis/`](./plugins/pipecat-trelis) | Pipecat `TrelisSTTService`, `TrelisTTSService`, and `TrelisLLMService` |
 
 ---
@@ -27,28 +27,38 @@ from trelis import TrelisClient, verify_webhook_signature
 
 client = TrelisClient()
 
-# 1. One-call async speaker separation + aligned transcript (polls & downloads artifacts automatically)
-sep = client.audio.separate("dialogue_mono.wav", wait=True)
-print(sep.artifacts["transcript.json"])
+# 1. 48 kHz isolated speaker separation (1 to 14 speakers, returns isolated FLAC tracks)
+sep = client.audio.separate("dialogue_mono.flac", wait=True)
+print(list(sep.artifacts.keys()))
 
-# 2. Streaming TTS (European Languages or Egyptian Arabic)
-audio_bytes = client.audio.speech(
-    model="multilingual-eu-tts",
-    input="Bonjour, votre commande arrive demain matin.",
-    response_format="mp3",
+# 2. Multi-speaker batch transcription with speaker labels & word timestamps
+tx = client.audio.transcribe(
+    "meeting.mp3",
+    model="multispeaker-transcription",
+    wait=True,
 )
-with open("reply.mp3", "wb") as f:
-    f.write(audio_bytes)
+print(list(tx.artifacts.keys()))
 
-# 3. Conversational Gemma
-reply = client.chat.complete(
-    messages=[{"role": "user", "content": "Is my bike ready? Ticket B42."}],
-    system_prompt="Keep replies brief and spoken.",
+# 3. Single-speaker batch transcription (46 languages including Irish, sync <= 28 s)
+short = client.audio.transcribe(
+    "clip.mp3",
+    model="single-speaker-transcription",
 )
-print(reply.text)
+print(short.text)
 ```
 
-### Real-time Streaming ASR & Duplex Text (Async)
+### OpenAI Python SDK Drop-In
+
+```python
+from openai import OpenAI
+
+client = OpenAI(api_key="tk_live_...", base_url="https://api.trelis.com/v1")
+with open("clip.mp3", "rb") as f:
+    tx = client.audio.transcriptions.create(model="single-speaker-transcription", file=f)
+print(tx.text)
+```
+
+### Real-time Streaming ASR (Async WebSocket)
 
 ```python
 import asyncio
@@ -81,7 +91,7 @@ import { TrelisClient, verifyWebhookSignature } from "@trelis/sdk";
 const client = new TrelisClient({ apiKey: process.env.TRELIS_API_KEY! });
 
 const result = await client.audio.transcribe(fileBlob, {
-  model: "batch",
+  model: "single-speaker-transcription",
   language: "auto",
   wait: true,
 });
@@ -99,9 +109,7 @@ pip install livekit-plugins-trelis
 ```python
 from livekit.plugins import trelis
 
-stt = trelis.STT(language="en", turn_detection="auto")
-tts = trelis.TTS(model="multilingual-eu-tts", response_format="pcm")
-llm = trelis.create_llm()  # OpenAI-compatible gemma-4-e4b-conversational client config
+stt = trelis.STT(model="streaming-transcription", language="en", turn_detection="auto")
 ```
 
 ---
@@ -113,15 +121,13 @@ pip install pipecat-trelis
 ```
 
 ```python
-from pipecat_trelis import TrelisSTTService, TrelisTTSService, TrelisLLMConfig
+from pipecat_trelis import TrelisSTTService
 
 stt = TrelisSTTService(language="en")
-tts = TrelisTTSService(model="egyptian-arabic-tts")
-llm_cfg = TrelisLLMConfig()
 ```
 
 ---
 
 ## License
 
-MIT — see [`LICENSE`](./LICENSE).
+MIT. See [`LICENSE`](./LICENSE).
