@@ -3,9 +3,16 @@
 Pipecat STT, TTS, and Conversational Gemma helpers for **`api.trelis.com`**.
 
 ```python
-from pipecat_trelis import TrelisLLMConfig, TrelisSTTService, TrelisTTSService
+from pipecat.transcriptions.language import Language
+from pipecat_trelis import TrelisSTTService, TrelisTTSService, create_llm_service
 
-stt = TrelisSTTService(language="en")
+stt = TrelisSTTService(
+    settings=TrelisSTTService.Settings(
+        model="streaming-transcription-1",
+        language=Language.EN,
+        turn_detection="auto",
+    ),
+)
 tts = TrelisTTSService(model="egyptian-arabic-tts")
-llm_cfg = TrelisLLMConfig()
+llm = create_llm_service()
 ```
