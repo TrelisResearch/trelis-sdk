@@ -16,6 +16,7 @@ on:
           - trelis
           - livekit-plugins-trelis
           - pipecat-trelis
+          - trelis-mcp
       publish_npm:
         description: "Also publish @trelis/sdk to npm"
         type: boolean
@@ -32,7 +33,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Test and build Python distributions
         run: |
-          for pkg in python plugins/livekit-plugins-trelis plugins/pipecat-trelis; do
+          for pkg in python plugins/livekit-plugins-trelis plugins/pipecat-trelis mcp; do
             uv run --directory "$pkg" --extra dev pytest -q
             rm -rf "$pkg/dist"
             uv build --directory "$pkg"
@@ -49,6 +50,10 @@ jobs:
         with:
           name: dist-pipecat-trelis
           path: plugins/pipecat-trelis/dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-trelis-mcp
+          path: mcp/dist/*
 
   publish-pypi-trelis:
     needs: build-python
@@ -107,6 +112,27 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dist-pipecat-trelis
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
+
+  publish-pypi-mcp:
+    needs: build-python
+    runs-on: ubuntu-24.04
+    if: >-
+      (github.event_name == 'push' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'trelis-mcp'))
+    environment:
+      name: pypi
+      url: https://pypi.org/p/trelis-mcp
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-trelis-mcp
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
