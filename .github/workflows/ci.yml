@@ -16,6 +16,7 @@ jobs:
           uv run --directory python --extra dev pytest -q
           uv run --directory plugins/livekit-plugins-trelis --extra dev pytest -q
           uv run --directory plugins/pipecat-trelis --extra dev pytest -q
+          uv run --directory mcp --extra dev pytest -q
 
   typescript:
     runs-on: ubuntu-24.04
