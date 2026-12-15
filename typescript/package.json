@@ -1,7 +1,28 @@
 {
   "name": "@trelis/sdk",
   "version": "0.1.0",
-  "description": "Official TypeScript/JavaScript SDK for the Trelis Speech and Conversational Inference API (api.trelis.com).",
+  "description": "Official TypeScript/JavaScript SDK for the Trelis Speech API (batch and streaming transcription, live multi-speaker diarization, and 48 kHz speaker separation with Zero Data Retention).",
+  "homepage": "https://trelis.com/api/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TrelisResearch/trelis-sdk.git",
+    "directory": "typescript"
+  },
+  "bugs": {
+    "url": "https://github.com/TrelisResearch/trelis-sdk/issues"
+  },
+  "keywords": [
+    "trelis",
+    "speech-to-text",
+    "asr",
+    "transcription",
+    "streaming-asr",
+    "speaker-diarization",
+    "speaker-separation",
+    "voice-ai",
+    "audio-api",
+    "zero-data-retention"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
