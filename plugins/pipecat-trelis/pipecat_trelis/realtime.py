@@ -262,6 +262,8 @@ class TrelisRealtimeLLMService(LLMService):
             "tools": tools if is_given(tools) else None,
             "voice_preset": self._settings.voice,
             "greeting": self._greeting,
+            # Keep playback_hold off: Pipecat transports clear queued audio on InterruptionFrame rather
+            # than pausing and resuming it, and the server already pauses sending new chunks on speech.start.
         }
         return {key: value for key, value in start.items() if value}, first_text
 

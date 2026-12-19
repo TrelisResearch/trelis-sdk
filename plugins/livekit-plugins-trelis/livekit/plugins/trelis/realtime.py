@@ -371,6 +371,8 @@ class RealtimeSession(llm.RealtimeSession[Any]):
             "tools": self._tools.parse_function_tools("openai", strict=False),
             "voice_preset": self._model._voice,
             "greeting": self._opening(),
+            # Keep playback_hold off: LiveKit interruptions discard buffered audio rather than pausing
+            # and resuming it, and the server already pauses sending new chunks on speech.start.
         }
         return {key: value for key, value in start.items() if value}
 

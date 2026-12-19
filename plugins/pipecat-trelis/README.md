@@ -76,7 +76,8 @@ Without a greeting the agent waits for the caller, unless the context ends with 
 ### Limits
 
 - The caller's side must cancel echo, as browsers and phones do. Otherwise the agent can hear itself and stop.
+- Interruptions pause server-side audio delivery as soon as clear speech is detected, so only the ~0.24 s already buffered in the transport plays out before silence or seamless resumption after a brief acknowledgement. `playback_hold` is intentionally left off because Pipecat transports discard queued audio on interruption rather than pausing and resuming it.
 - Instructions and tools are fixed once a call has started.
-- A tool has 30 seconds to answer, and the agent always speaks about the result. Anything past 32,768 characters is cut.
+- A tool has 30 seconds to answer. If it takes longer, the agent tells the caller it cannot confirm the outcome yet instead of retrying; a result arriving later updates the next reply without the agent speaking up unprompted. Anything past 32,768 characters is cut.
 - Capacity is limited. If all places are taken, the plugin tries three times within a few seconds, then reports an error with the code `backend_unavailable`.
 - A dropped connection ends the call with an error. It does not reconnect.
