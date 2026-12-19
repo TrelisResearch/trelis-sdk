@@ -17,9 +17,9 @@ tts = TrelisTTSService(model="egyptian-arabic-tts")
 llm = create_llm_service()
 ```
 
-## Voice agent (private preview)
+## Voice agent (preview)
 
-> Only accounts that Trelis has enabled can use the voice agent. Other API keys are refused with HTTP 403.
+> This is a preview, in English only. The [voice agent guide](https://trelis.com/api/voice-agent/) has the price, the voices and the data terms.
 
 `TrelisRealtimeLLMService` is a whole voice agent in one service: it listens, decides when the caller has finished, answers, calls your tools and speaks. It stops as soon as the caller interrupts. It replaces the STT, LLM and TTS services, and it needs no VAD or turn detection.
 
@@ -42,10 +42,10 @@ async def find_order(params: FunctionCallParams):
 
 async def run_agent(transport):  # Any Pipecat transport: WebRTC, a phone line, a WebSocket.
     agent = TrelisRealtimeLLMService(  # Reads TRELIS_API_KEY.
-        greeting="Hello, how can I help?",
+        greeting="Hello, this is the shop's AI assistant. How can I help?",
         settings=TrelisRealtimeLLMService.Settings(
             system_instruction="You answer questions about orders. Be brief.",
-            language="en",
+            voice="maya",
         ),
     )
     agent.register_function("find_order", find_order)
@@ -77,6 +77,6 @@ Without a greeting the agent waits for the caller, unless the context ends with 
 
 - The caller's side must cancel echo, as browsers and phones do. Otherwise the agent can hear itself and stop.
 - Instructions and tools are fixed once a call has started.
-- A tool has 30 seconds to answer, and the agent always speaks about the result.
-- English is the only language we have tested fully. Arabic, Dutch, French, German, Italian, Portuguese and Spanish are early.
+- A tool has 30 seconds to answer, and the agent always speaks about the result. Anything past 32,768 characters is cut.
+- Capacity is limited. If all places are taken, the plugin tries three times within a few seconds, then reports an error with the code `backend_unavailable`.
 - A dropped connection ends the call with an error. It does not reconnect.

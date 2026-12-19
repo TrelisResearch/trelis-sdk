@@ -10,8 +10,8 @@ Official client libraries and real-time voice-agent plugins for **[Trelis Speech
 | --- | --- | --- |
 | **`trelis`** | [`python/`](./python) | Sync & async Python SDK (batch & streaming ASR, live diarization, 48 kHz speaker separation, Tara Hindi/Hinglish, WebSockets, webhooks) |
 | **`@trelis/sdk`** | [`typescript/`](./typescript) | Zero-dependency TypeScript / ESM SDK for Node 18+ and browsers |
-| **`livekit-plugins-trelis`** | [`plugins/livekit-plugins-trelis/`](./plugins/livekit-plugins-trelis) | LiveKit Agents `STT` (480 ms causal streaming ASR + turn detection), `TTS`, `create_llm()`, and the voice agent as a `RealtimeModel` (private preview) <a id="voice-agent-plugins"></a> |
-| **`pipecat-trelis`** | [`plugins/pipecat-trelis/`](./plugins/pipecat-trelis) | Pipecat `TrelisSTTService`, `TrelisTTSService`, `create_llm_service()`, and the voice agent as `TrelisRealtimeLLMService` (private preview) |
+| **`livekit-plugins-trelis`** | [`plugins/livekit-plugins-trelis/`](./plugins/livekit-plugins-trelis) | LiveKit Agents `STT` (480 ms causal streaming ASR + turn detection), `TTS`, `create_llm()`, and the voice agent as a `RealtimeModel` (preview) <a id="voice-agent-plugins"></a> |
+| **`pipecat-trelis`** | [`plugins/pipecat-trelis/`](./plugins/pipecat-trelis) | Pipecat `TrelisSTTService`, `TrelisTTSService`, `create_llm_service()`, and the voice agent as `TrelisRealtimeLLMService` (preview) |
 
 ---
 

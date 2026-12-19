@@ -30,9 +30,9 @@ stt = trelis.STT(
 - Native turn-lifecycle events (`turn.start`, `turn.update`, `turn.eager_end`, `turn.resume`, `turn.end`) and mid-stream filler toggles.
 - Strict Zero Data Retention (synchronous and streaming traffic runs in memory with zero training).
 
-## Voice agent (private preview)
+## Voice agent (preview)
 
-> Only accounts that Trelis has enabled can use the voice agent. Other API keys are refused with HTTP 403.
+> This is a preview, in English only. The [voice agent guide](https://trelis.com/api/voice-agent/) has the price, the voices and the data terms.
 
 `trelis.realtime.RealtimeModel` is a whole voice agent in one model: it listens, decides when the caller has finished, answers, calls your tools and speaks. It stops as soon as the caller interrupts. It replaces the STT, LLM and TTS, and it needs no turn detection. Leave `vad` unset too, because a second detector holds back the agent's voice.
 
@@ -58,8 +58,8 @@ server = AgentServer()
 async def entrypoint(ctx: JobContext) -> None:
     session = AgentSession(
         llm=trelis.realtime.RealtimeModel(  # Reads TRELIS_API_KEY.
-            language="en",
-            greeting="Hello, how can I help?",
+            voice="maya",
+            greeting="Hello, this is the shop's AI assistant. How can I help?",
         ),
     )
     await session.start(agent=Support(), room=ctx.room)
@@ -77,8 +77,8 @@ LiveKit ignores the caller for the first 3 seconds of the agent's speech while e
 
 - The caller's side must cancel echo, as browsers and phones do. Otherwise the agent can hear itself and stop.
 - Instructions and tools are fixed once a call has started.
-- A tool has 30 seconds to answer, and the agent always speaks about the result.
-- English is the only language we have tested fully. Arabic, Dutch, French, German, Italian, Portuguese and Spanish are early.
+- A tool has 30 seconds to answer, and the agent always speaks about the result. Anything past 32,768 characters is cut.
+- Capacity is limited. If all places are taken, the plugin tries three times within a few seconds, then reports an error with the code `backend_unavailable`.
 - A dropped connection ends the call with an error. It does not reconnect.
 
 ## Documentation

@@ -57,7 +57,7 @@ class FakeServer:
     """Speaks the server side of the protocol. Tests send the events and read what arrived."""
 
     def __init__(self) -> None:
-        self.busy = 0  # How many calls to turn away before accepting one.
+        self.refusals: list[str] = []  # Error codes for the first calls, before one is accepted.
         self.reject_status: int | None = None
         self.attempts = 0
         self.path = ""
@@ -75,10 +75,10 @@ class FakeServer:
         return None
 
     async def handle(self, socket: ServerConnection) -> None:
-        if self.busy:
-            self.busy -= 1
-            await socket.send(json.dumps({"type": "error", "code": "backend_unavailable"}))
-            await socket.close(1013)
+        if self.refusals:
+            code = self.refusals.pop(0)
+            await socket.send(json.dumps({"type": "error", "code": code, "detail": f"Reason for {code}."}))
+            await socket.close(1013 if code == "backend_unavailable" else 1008)
             return
         await socket.send(json.dumps({"type": "ready"}))
         with contextlib.suppress(ConnectionClosed):
@@ -215,6 +215,7 @@ async def test_whole_call_with_greeting_reply_interruption_and_clean_end(server:
 
         await server.speak("Hello.")
         await server.send("agent.speech.pause", reason="turn_pause")
+        await until(lambda: len(call.spoken()) == 1)  # A caller answers what they have heard.
         await call.worker.queue_frame(InputAudioRawFrame(b"\x01\x00" * 320, 16000, 1))
         await until(lambda: len(server.audio) == 640)
         await server.caller_says("What can you do?")
@@ -223,7 +224,7 @@ async def test_whole_call_with_greeting_reply_interruption_and_clean_end(server:
         assert call.recorder.count(InterruptionFrame) == 0
 
         await server.send("agent.speech.pause", reason="barge_in")
-        await until(lambda: call.recorder.count(TTSStoppedFrame) == 2)
+        await until(lambda: len(call.spoken()) == 3)
         frames = call.recorder.frames
         interruption = call.recorder.index(InterruptionFrame)
         assert isinstance(frames[interruption - 1], UserStartedSpeakingFrame)
@@ -391,12 +392,20 @@ async def test_quiet_call_is_kept_open(server: FakeServer, monkeypatch: pytest.M
 
 
 async def test_busy_server_is_retried(server: FakeServer):
-    server.busy = 2
+    server.refusals = ["backend_unavailable"] * 2
     async with running(server) as call:
         await until(lambda: server.socket)
         assert server.attempts == 3
         await call.end()
         assert call.errors.texts == []
+
+
+async def test_refusal_gives_the_reason_and_is_not_retried(server: FakeServer):
+    server.refusals = ["not_available"]
+    async with running(server) as call:
+        await until(lambda: call.errors.texts)
+    assert server.attempts == 1
+    assert "Reason for not_available." in call.errors.texts[0]
 
 
 async def test_refused_call_is_reported_once(server: FakeServer):

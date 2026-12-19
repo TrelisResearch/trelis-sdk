@@ -34,7 +34,7 @@ class FakeServer:
 
     def __init__(self) -> None:
         self.url = ""
-        self.busy = 0  # How many calls to turn away before accepting one.
+        self.refusals: list[str] = []  # Error codes for the first calls, before one is accepted.
         self.reject_status: int | None = None
         self.attempts = 0
         self.headers: Any = {}
@@ -50,10 +50,10 @@ class FakeServer:
         return None
 
     async def handle(self, socket: ServerConnection) -> None:
-        if self.busy:
-            self.busy -= 1
-            await socket.send(json.dumps({"type": "error", "code": "backend_unavailable"}))
-            await socket.close(1013)
+        if self.refusals:
+            code = self.refusals.pop(0)
+            await socket.send(json.dumps({"type": "error", "code": code, "detail": f"Reason for {code}."}))
+            await socket.close(1013 if code == "backend_unavailable" else 1008)
             return
         await socket.send(json.dumps({"type": "ready"}))
         with contextlib.suppress(ConnectionClosed):
@@ -373,11 +373,19 @@ async def test_quiet_call_is_kept_open(server: FakeServer, monkeypatch: pytest.M
 
 
 async def test_busy_server_is_retried(server: FakeServer):
-    server.busy = 2
+    server.refusals = ["backend_unavailable"] * 2
     async with running(server) as call:
         await until(lambda: server.socket)
         assert server.attempts == 3
     assert call.errors == []
+
+
+async def test_refusal_gives_the_reason_and_is_not_retried(server: FakeServer):
+    server.refusals = ["not_available"]
+    async with running(server) as call:
+        await until(lambda: call.errors)
+    assert server.attempts == 1
+    assert "Reason for not_available." in [str(error.error) for error in call.errors][0]
 
 
 async def test_refused_call_ends_the_session(server: FakeServer):

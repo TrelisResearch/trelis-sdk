@@ -387,8 +387,7 @@ class RealtimeSession(llm.RealtimeSession[Any]):
                     if not retryable:
                         error = TrelisVoiceAgentError(
                             f"The server refused the call (HTTP {exc.response.status_code}). Check that the API "
-                            "key has access to the voice agent, that the account has credit and that the "
-                            "language is supported."
+                            "key is valid and that the account has credit."
                         )
                 else:
                     retryable = getattr(exc, "retryable", True)

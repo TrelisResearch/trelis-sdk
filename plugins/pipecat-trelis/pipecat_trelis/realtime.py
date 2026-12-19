@@ -32,7 +32,6 @@ from pipecat.frames.frames import (
     LLMServiceMetadataFrame,
     LLMSetToolsFrame,
     LLMTextFrame,
-    STTMetadataFrame,
     TextType,
     TranscriptionFrame,
     TTSAudioRawFrame,
@@ -151,6 +150,7 @@ class TrelisRealtimeLLMService(LLMService):
         self._pending_text: list[str] = []
 
         self._caller_turn_open = False
+        self._words_to_record = False
         self._responding = False
         self._muted = False  # The pipeline interrupted this reply, so the rest of it is dropped.
         self._open_calls: set[str] = set()
@@ -162,11 +162,6 @@ class TrelisRealtimeLLMService(LLMService):
             is_realtime_service=True,
             user_turn_strategies=ExternalUserTurnStrategies(),
         )
-
-    async def broadcast_service_metadata(self) -> None:
-        """Also say that transcripts are never late, so the caller's words enter the context in order."""
-        await super().broadcast_service_metadata()
-        await self.broadcast_frame(STTMetadataFrame, service_name=self.name, ttfs_p99_latency=0.0)
 
     @property
     def accepts_intermediate_function_call_results(self) -> bool:
@@ -340,8 +335,7 @@ class TrelisRealtimeLLMService(LLMService):
                     if not retryable:
                         exc = TrelisVoiceAgentError(
                             f"The server refused the call (HTTP {exc.response.status_code}). Check that the API "
-                            "key has access to the voice agent, that the account has credit and that the "
-                            "language is supported."
+                            "key is valid and that the account has credit."
                         )
                 else:
                     retryable = getattr(exc, "retryable", True)
@@ -397,6 +391,7 @@ class TrelisRealtimeLLMService(LLMService):
                 await self._end_response()
             frame = TranscriptionFrame(event["delta"], "", time_now_iso8601(), result=event)
             await self.push_frame(frame, FrameDirection.UPSTREAM)
+            self._words_to_record = True
         elif kind == "user.speech.pause":
             await self._close_caller_turn()
         elif kind == "agent.tool_call":
@@ -436,10 +431,22 @@ class TrelisRealtimeLLMService(LLMService):
         # Text sent during a reply also ends that reply with a barge-in, but no words of the caller follow.
         await self._close_caller_turn()
         if not self._responding:
+            await self._record_caller_words()
             self._responding = True
             await self.push_frame(LLMFullResponseStartFrame())
             await self.push_frame(TTSStartedFrame())
         return True
+
+    async def _record_caller_words(self) -> None:
+        """Have the context record the caller's turn before anything the agent says or does about it.
+
+        The aggregators write it some time after a response starts, so a tool call could overtake it. They
+        write it at once when a response ends.
+        """
+        if self._words_to_record:
+            self._words_to_record = False
+            await self.push_frame(LLMFullResponseStartFrame())
+            await self.push_frame(LLMFullResponseEndFrame())
 
     async def _end_response(self) -> None:
         self._responding = False
@@ -461,10 +468,7 @@ class TrelisRealtimeLLMService(LLMService):
             await self._send({"type": "tool.cancel", "call_ids": [call_id]})
             return
         self._open_calls.add(call_id)
-        if not self._responding:
-            # The context records the caller's words when a response starts, and they belong before the call.
-            await self.push_frame(LLMFullResponseStartFrame())
-            await self.push_frame(LLMFullResponseEndFrame())
+        await self._record_caller_words()
         await self.run_function_calls(
             [
                 FunctionCallFromLLM(
