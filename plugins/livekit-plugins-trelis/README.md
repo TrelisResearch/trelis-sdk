@@ -30,6 +30,57 @@ stt = trelis.STT(
 - Native turn-lifecycle events (`turn.start`, `turn.update`, `turn.eager_end`, `turn.resume`, `turn.end`) and mid-stream filler toggles.
 - Strict Zero Data Retention (synchronous and streaming traffic runs in memory with zero training).
 
+## Voice agent (private preview)
+
+> Only accounts that Trelis has enabled can use the voice agent. Other API keys are refused with HTTP 403.
+
+`trelis.realtime.RealtimeModel` is a whole voice agent in one model: it listens, decides when the caller has finished, answers, calls your tools and speaks. It stops as soon as the caller interrupts. It replaces the STT, LLM and TTS, and it needs no turn detection. Leave `vad` unset too, because a second detector holds back the agent's voice.
+
+```python
+from livekit.agents import Agent, AgentServer, AgentSession, JobContext, RunContext, cli, function_tool
+from livekit.plugins import trelis
+
+
+class Support(Agent):
+    def __init__(self) -> None:
+        super().__init__(instructions="You answer questions about orders. Be brief.")
+
+    @function_tool
+    async def find_order(self, context: RunContext, order_id: str) -> dict:
+        """Look up an order."""
+        return {"status": "shipped", "arrives": "Thursday"}
+
+
+server = AgentServer()
+
+
+@server.rtc_session()
+async def entrypoint(ctx: JobContext) -> None:
+    session = AgentSession(
+        llm=trelis.realtime.RealtimeModel(  # Reads TRELIS_API_KEY.
+            language="en",
+            greeting="Hello, how can I help?",
+        ),
+    )
+    await session.start(agent=Support(), room=ctx.room)
+
+
+if __name__ == "__main__":
+    cli.run_app(server)
+```
+
+Without a greeting the agent waits for the caller. `session.generate_reply(instructions=...)` makes it speak at any time. `session.say()` needs a separate TTS. An agent handoff opens a new call that carries the conversation over.
+
+LiveKit ignores the caller for the first 3 seconds of the agent's speech while echo cancellation settles. On phone lines, pass `aec_warmup_duration=None` to `AgentSession` so that callers can interrupt the greeting.
+
+### Limits
+
+- The caller's side must cancel echo, as browsers and phones do. Otherwise the agent can hear itself and stop.
+- Instructions and tools are fixed once a call has started.
+- A tool has 30 seconds to answer, and the agent always speaks about the result.
+- English is the only language we have tested fully. Arabic, Dutch, French, German, Italian, Portuguese and Spanish are early.
+- A dropped connection ends the call with an error. It does not reconnect.
+
 ## Documentation
 
 - Streaming ASR specs & benchmarks: https://trelis.com/api/streaming-asr/
