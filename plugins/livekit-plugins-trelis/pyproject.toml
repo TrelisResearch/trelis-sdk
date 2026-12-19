@@ -24,6 +24,7 @@ classifiers = [
 ]
 dependencies = [
     "httpx>=0.27.0",
+    "livekit-agents>=1.9.1,<2",
     "websockets>=13.0",
 ]
 
@@ -33,7 +34,7 @@ Documentation = "https://trelis.com/api/"
 Repository = "https://github.com/TrelisResearch/trelis-sdk"
 
 [project.optional-dependencies]
-livekit = ["livekit-agents>=1.0.0"]
+livekit = ["livekit-agents>=1.9.1,<2"]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",

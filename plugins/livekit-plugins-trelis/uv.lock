@@ -1353,7 +1353,7 @@ wheels = [
 
 [[package]]
 name = "livekit-agents"
-version = "1.9.1"
+version = "1.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiofiles" },
@@ -1396,9 +1396,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/f5/a51ecf12b7bad4110fd882cb0fd1d2102ae07b09f8af8d37e32cfa8974a2/livekit_agents-1.9.1.tar.gz", hash = "sha256:9649c1d4060ed1efb3b8370df293c2812388bf67f15487a23b3783961231f4f1", size = 2938794, upload-time = "2026-12-02T18:33:12.686Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/73/8112923f51342dfb24e44ac2ca15f2899e80a2424384e350a81d1d132a39/livekit_agents-1.9.6.tar.gz", hash = "sha256:e488bb8f43a92c271202c2ce12f505a8d45e00da70658ef78cfc776944218582", size = 3028766, upload-time = "2026-12-18T19:37:05.64Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/00/6b/93102f92ecead3e80102f928d9a37003759d52b58c1c3767f38b4b94a852/livekit_agents-1.9.1-py3-none-any.whl", hash = "sha256:0dd987d05f396b83e1afd298df114aecec7a8f11720d8954a7eb72df39617dcd", size = 3081487, upload-time = "2026-12-02T18:33:10.63Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/c5/e870a271c5a05d103bdac440ff60cb7fd61d21001376bd5d7aa47ef15150/livekit_agents-1.9.6-py3-none-any.whl", hash = "sha256:de4f4d02de26f77675f941e271605d1743de3b53971c027ed6dd658d6bef13ac", size = 3180483, upload-time = "2026-12-18T19:37:03.43Z" },
 ]
 
 [[package]]
@@ -1500,6 +1500,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
+    { name = "livekit-agents" },
     { name = "websockets", version = "16.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "websockets", version = "17.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
@@ -1516,7 +1517,8 @@ livekit = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.27.0" },
-    { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.0.0" },
+    { name = "livekit-agents", specifier = ">=1.9.1,<2" },
+    { name = "livekit-agents", marker = "extra == 'livekit'", specifier = ">=1.9.1,<2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24.0" },
     { name = "websockets", specifier = ">=13.0" },
