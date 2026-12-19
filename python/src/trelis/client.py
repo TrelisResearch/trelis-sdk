@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import time
@@ -27,9 +28,17 @@ AudioInput = str | Path | bytes | BinaryIO
 class TrelisError(Exception):
     """Error raised when Trelis API returns a non-2xx response or job fails."""
 
-    def __init__(self, message: str, *, status_code: int | None = None, payload: Any = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        code: str | None = None,
+        payload: Any = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.code = code
         self.payload = payload
 
 
@@ -431,6 +440,123 @@ class RealtimeStreamSession:
                 break
 
 
+_VOICE_AGENT_RETRYABLE_CODES = frozenset({"backend_unavailable", "service_unavailable", "overloaded"})
+
+
+class VoiceAgentSession(RealtimeStreamSession):
+    """Async WebSocket session for the Trelis speech-to-speech voice agent (`/v1/duplex/speech`)."""
+
+    def __init__(
+        self,
+        ws_url: str,
+        headers: dict[str, str],
+        start_payload: dict[str, Any],
+        *,
+        open_timeout: float = 120.0,
+        start_timeout: float = 30.0,
+        max_retries: int = 2,
+        retry_delays: tuple[float, ...] = (0.5, 1.0),
+    ) -> None:
+        super().__init__(ws_url, headers, start_payload=start_payload)
+        self._open_timeout = open_timeout
+        self._start_timeout = start_timeout
+        self._max_retries = max(0, max_retries)
+        self._retry_delays = retry_delays
+        self.ready_event: dict[str, Any] | None = None
+        self.started_event: dict[str, Any] | None = None
+        self.request_id: str | None = None
+        self.output_sample_rate: int = 24000
+
+    async def __aenter__(self) -> VoiceAgentSession:
+        assert websockets is not None
+        assert self._start_payload is not None
+        attempts = self._max_retries + 1
+        for attempt in range(attempts):
+            ws: Any = None
+            try:
+                ws = await websockets.connect(
+                    self._ws_url,
+                    additional_headers=self._headers,
+                    open_timeout=self._open_timeout,
+                    max_size=None,
+                )
+                while True:
+                    raw = await asyncio.wait_for(ws.recv(), timeout=self._start_timeout)
+                    ev = json.loads(raw)
+                    ev_type = ev.get("type")
+                    if ev_type == "ready":
+                        self.ready_event = ev
+                        await ws.send(json.dumps(self._start_payload))
+                    elif ev_type == "session.started":
+                        self.started_event = ev
+                        self.request_id = ev.get("request_id")
+                        if ev.get("output_sample_rate"):
+                            self.output_sample_rate = int(ev["output_sample_rate"])
+                        self._ws = ws
+                        return self
+                    elif ev_type == "error":
+                        code = str(ev.get("code") or "") or None
+                        detail = str(ev.get("detail") or code or "Voice agent session failed.")
+                        raise TrelisError(detail, code=code, payload=ev)
+            except BaseException as exc:
+                if ws is not None:
+                    try:
+                        await ws.close()
+                    except Exception:
+                        pass
+                retryable = False
+                wrapped: Exception = exc if isinstance(exc, Exception) else TrelisError(str(exc))
+                if isinstance(exc, TrelisError):
+                    retryable = (exc.code or "") in _VOICE_AGENT_RETRYABLE_CODES
+                elif hasattr(exc, "response") and getattr(exc.response, "status_code", None) is not None:
+                    status = int(exc.response.status_code)
+                    retryable = status >= 500
+                    wrapped = TrelisError(
+                        f"Trelis voice agent refused the connection (HTTP {status}).",
+                        status_code=status,
+                    )
+                elif isinstance(exc, (OSError, TimeoutError)):
+                    retryable = True
+                    wrapped = TrelisError(f"Trelis voice agent connection error: {exc}")
+                elif type(exc).__name__.startswith("ConnectionClosed"):
+                    retryable = True
+                    wrapped = TrelisError("Trelis voice agent closed the connection during startup.")
+                else:
+                    raise
+
+                if retryable and attempt + 1 < attempts:
+                    delay = self._retry_delays[min(attempt, len(self._retry_delays) - 1)] if self._retry_delays else 0.0
+                    if delay > 0:
+                        await asyncio.sleep(delay)
+                    continue
+                raise wrapped from exc
+        raise AssertionError("unreachable")
+
+    async def send_text(self, delta: str) -> None:
+        await self._ws.send(json.dumps({"type": "user.text", "delta": delta}))
+
+    async def send_tool_result(self, call_id: str, content: Any) -> None:
+        await self._ws.send(json.dumps({"type": "tool.result", "call_id": call_id, "content": content}))
+
+    async def cancel_tool(self, call_ids: list[str] | None = None) -> None:
+        payload: dict[str, Any] = {"type": "tool.cancel"}
+        if call_ids is not None:
+            payload["call_ids"] = list(call_ids)
+        await self._ws.send(json.dumps(payload))
+
+    async def ping(self) -> None:
+        await self._ws.send(json.dumps({"type": "ping"}))
+
+    async def finish(self) -> None:
+        await self._ws.send(json.dumps({"type": "end"}))
+
+    @staticmethod
+    def decode_audio(event: dict[str, Any]) -> bytes:
+        """Decode base64 24 kHz mono PCM16 audio from an `agent.audio.delta` event."""
+        raw = event.get("audio")
+        return base64.b64decode(raw) if raw else b""
+
+
 class _AsyncJobs:
     def __init__(self, client: AsyncTrelisClient) -> None:
         self._c = client
@@ -562,6 +688,59 @@ class _AsyncRealtime:
         if tools:
             start["tools"] = tools
         return RealtimeStreamSession(url, {"Authorization": f"Bearer {self._c.api_key}"}, start_payload=start)
+
+    def voice_agent(
+        self,
+        *,
+        model: str = "cascade",
+        language: str = "en",
+        input_encoding: str = "pcm_s16le",
+        input_sample_rate: int = 16000,
+        system_prompt: str = "You are a helpful, concise voice assistant.",
+        voice_preset: str | None = None,
+        greeting: str | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        playback_hold: bool = False,
+        reference_audio_b64: str | None = None,
+        reference_text: str | None = None,
+        output_modalities: list[str] | None = None,
+        include_user_transcript: bool = True,
+        open_timeout: float = 120.0,
+        start_timeout: float = 30.0,
+        max_retries: int = 2,
+    ) -> VoiceAgentSession:
+        params: dict[str, Any] = {
+            "model": model,
+            "language": language,
+            "input_encoding": input_encoding,
+            "input_sample_rate": input_sample_rate,
+        }
+        url = f"{_ws_base_url(self._c.base_url)}/v1/duplex/speech?{urlencode(params)}"
+        start: dict[str, Any] = {"type": "session.start", "system_prompt": system_prompt}
+        if voice_preset:
+            start["voice_preset"] = voice_preset
+        if greeting is not None:
+            start["greeting"] = greeting
+        if tools:
+            start["tools"] = tools
+        if playback_hold:
+            start["playback_hold"] = True
+        if reference_audio_b64 is not None:
+            start["reference_audio_b64"] = reference_audio_b64
+        if reference_text is not None:
+            start["reference_text"] = reference_text
+        if output_modalities is not None:
+            start["output_modalities"] = list(output_modalities)
+        if not include_user_transcript:
+            start["include_user_transcript"] = False
+        return VoiceAgentSession(
+            url,
+            {"Authorization": f"Bearer {self._c.api_key}"},
+            start,
+            open_timeout=open_timeout,
+            start_timeout=start_timeout,
+            max_retries=max_retries,
+        )
 
 
 class AsyncTrelisClient:

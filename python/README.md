@@ -13,6 +13,7 @@ export TRELIS_API_KEY="tk_live_..."
 
 ## Core Capabilities
 
+- **Voice agent (`model="cascade"`)**: speech-to-speech WebSocket agent in English with interruptions, built-in voices or voice cloning, and tool calling (`client.realtime.voice_agent(...)`).
 - **Single-speaker batch transcription** (`model="single-speaker-transcription"`): 46 languages including Irish, sync (`<= 28 s`) or async up to 4 hours, toggleable fillers, JSON/SRT/VTT.
 - **Multi-speaker batch transcription** (`model="multispeaker-transcription"`): speaker-labelled, cased, punctuated transcripts with word timestamps for up to 14 speakers across 41 languages.
 - **Streaming transcription** (`model="streaming-transcription"`): always-warm 480 ms causal WebSocket ASR across 20 core languages (46 hosted) with native turn endpointing (`turn.eager_end`, `turn.resume`, `turn.end`) and mid-stream filler toggles.
@@ -54,6 +55,47 @@ with open("clip.mp3", "rb") as f:
         file=f,
     )
 print(result.text)
+```
+
+### Real-Time Voice Agent (Async WebSocket)
+
+Stream two-way speech over `/v1/duplex/speech` (`model="cascade"`, English preview). See the [voice agent guide](https://trelis.com/api/voice-agent/) for voices, pricing and data terms, and [Twilio & Telnyx setup](https://github.com/TrelisResearch/trelis-sdk/blob/main/docs/telephony.md) for phone lines.
+
+```python
+import asyncio, wave
+from trelis import AsyncTrelisClient, VoiceAgentSession
+
+
+async def main():
+    async with AsyncTrelisClient() as client:
+        async with client.realtime.voice_agent(
+            system_prompt="You answer calls for a bakery. Keep replies short.",
+            voice_preset="maya",
+            greeting="Hello, this is the bakery's AI assistant. How can I help?",
+        ) as session:
+            with wave.open("caller_16k.wav") as f:
+                pcm = f.readframes(f.getnframes()) + bytes(32000 * 4)
+
+            async def send_caller():
+                for i in range(0, len(pcm), 2560):
+                    await session.send_audio(pcm[i : i + 2560])
+                    await asyncio.sleep(0.08)
+
+            sender = asyncio.create_task(send_caller())
+            reply = bytearray()
+            async for event in session:
+                if event["type"] == "agent.text.delta":
+                    print(event["delta"], end="", flush=True)
+                elif event["type"] == "agent.audio.delta":
+                    reply += VoiceAgentSession.decode_audio(event)  # 24 kHz mono PCM16
+                elif event["type"] == "agent.tool_call":
+                    await session.send_tool_result(event["call_id"], {"status": "ready"})
+                elif event["type"] == "agent.speech.pause":
+                    await session.finish()
+            sender.cancel()
+
+
+asyncio.run(main())
 ```
 
 ## Documentation

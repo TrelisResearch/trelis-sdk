@@ -8,7 +8,7 @@ Official client libraries and real-time voice-agent plugins for **[Trelis Speech
 
 | Package | Directory | Purpose |
 | --- | --- | --- |
-| **`trelis`** | [`python/`](./python) | Sync & async Python SDK (batch & streaming ASR, live diarization, 48 kHz speaker separation, Tara Hindi/Hinglish, WebSockets, webhooks) |
+| **`trelis`** | [`python/`](./python) | Sync & async Python SDK (voice agent, batch & streaming ASR, live diarization, 48 kHz speaker separation, Tara Hindi/Hinglish, WebSockets, webhooks) |
 | **`@trelis/sdk`** | [`typescript/`](./typescript) | Zero-dependency TypeScript / ESM SDK for Node 18+ and browsers |
 | **`livekit-plugins-trelis`** | [`plugins/livekit-plugins-trelis/`](./plugins/livekit-plugins-trelis) | LiveKit Agents `STT` (480 ms causal streaming ASR + turn detection), `TTS`, `create_llm()`, and the voice agent as a `RealtimeModel` (preview) <a id="voice-agent-plugins"></a> |
 | **`pipecat-trelis`** | [`plugins/pipecat-trelis/`](./plugins/pipecat-trelis) | Pipecat `TrelisSTTService`, `TrelisTTSService`, `create_llm_service()`, and the voice agent as `TrelisRealtimeLLMService` (preview) |
@@ -76,6 +76,34 @@ async def main():
 
 asyncio.run(main())
 ```
+
+### Real-Time Voice Agent (Async WebSocket)
+
+```python
+import asyncio
+from trelis import AsyncTrelisClient, VoiceAgentSession
+
+
+async def main():
+    async with AsyncTrelisClient() as client:
+        async with client.realtime.voice_agent(
+            system_prompt="You answer calls for a bakery. Keep replies short.",
+            voice_preset="maya",
+            greeting="Hello! How can I help?",
+        ) as session:
+            async for ev in session:
+                if ev["type"] == "agent.text.delta":
+                    print(ev["delta"], end="", flush=True)
+                elif ev["type"] == "agent.audio.delta":
+                    pcm_24k = VoiceAgentSession.decode_audio(ev)
+                elif ev["type"] == "agent.speech.pause":
+                    await session.finish()
+
+
+asyncio.run(main())
+```
+
+For phone calls over **Twilio** and **Telnyx** (via LiveKit SIP or Pipecat Media Streams), see [`docs/telephony.md`](./docs/telephony.md).
 
 ---
 

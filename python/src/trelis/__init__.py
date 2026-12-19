@@ -8,6 +8,7 @@ from trelis.client import (
     TranscriptionResult,
     TrelisClient,
     TrelisError,
+    VoiceAgentSession,
 )
 from trelis.webhooks import WebhookVerificationError, verify_webhook_signature
 
@@ -19,6 +20,7 @@ __all__ = [
     "TranscriptionResult",
     "TrelisClient",
     "TrelisError",
+    "VoiceAgentSession",
     "WebhookVerificationError",
     "verify_webhook_signature",
 ]
