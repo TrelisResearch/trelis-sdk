@@ -39,7 +39,7 @@ from pipecat_trelis import (
 
 stt = TrelisSTTService(
     settings=TrelisSTTSettings(
-        model="streaming-transcription-1",
+        model="streaming-transcription",  # latest: streaming-transcription-1
         language=Language.EN,
         turn_detection="auto",
         include_fillers=False,
@@ -74,12 +74,13 @@ worker = PipelineWorker(
 
 ### Supported Models
 
-- **Streaming STT (`TrelisSTTService`):** `streaming-transcription-1` (480 ms causal streaming with native turn detection) and `streaming-multispeaker-transcription-1` (live speaker-attributed transcription).
-- **Streaming TTS (`TrelisTTSService`):**
-  - `streaming-text-to-speech-en`: `24000` Hz mono PCM16, English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
-  - `multilingual-eu-tts`: `48000` Hz mono PCM16 across European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).
-  - `egyptian-arabic-tts`: `48000` Hz mono PCM16 for Egyptian Arabic.
-- **Conversational LLM (`create_llm_service()`):** `gemma-4-e4b-conversational` via `https://api.trelis.com/v1`.
+- **Streaming STT (`TrelisSTTService`, GA):** `streaming-transcription` (latest `streaming-transcription-1`, 480 ms causal streaming with native turn detection) and `streaming-multispeaker-transcription` (latest `streaming-multispeaker-transcription-1`, live speaker-attributed transcription).
+- **Streaming TTS (`TrelisTTSService`, GA):**
+  - `streaming-text-to-speech-en` (latest `streaming-text-to-speech-1-en`, aliases `streaming-tts-en`, `tts-en`, `tts-en-1`): `24000` Hz mono PCM16, English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
+  - `tts` (latest `tts-1`, aliases `multilingual-eu-tts`, `text-to-speech`, `text-to-speech-1`): `48000` Hz mono PCM16 across European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).
+  - `tts-egyptian` (latest `tts-egyptian-1`, aliases `egyptian-arabic-tts`, `text-to-speech-egyptian`): `48000` Hz mono PCM16 for Egyptian Arabic.
+- **Conversational LLM (`create_llm_service()`, GA):** `gemma-4-e4b-conversational` (latest `gemma-4-e4b-conversational-1`) via `https://api.trelis.com/v1`.
+- **Voice Agent (`TrelisRealtimeLLMService`, preview):** `cascade` (latest `cascade-1`, English only).
 
 ## Running the Example
 
@@ -92,9 +93,9 @@ uv run python examples/stt_tts_bot.py
 
 ## Voice Agent (preview)
 
-> This is a preview, in English only. The [voice agent guide](https://trelis.com/api/voice-agent/) has the price, the voices and the data terms.
+> This is a preview (`cascade`, latest `cascade-1`), in English only. The [voice agent guide](https://trelis.com/api/voice-agent/) has the price, the voices and the data terms.
 
-`TrelisRealtimeLLMService` is a whole voice agent in one service: it listens, decides when the caller has finished, answers, calls your tools and speaks. It stops as soon as the caller interrupts. It replaces the STT, LLM and TTS services, and it needs no VAD or turn detection.
+`TrelisRealtimeLLMService` targets `model="cascade"` and exposes a whole voice agent in one service: it listens, decides when the caller has finished, answers, calls your tools and speaks. It stops as soon as the caller interrupts. It replaces the STT, LLM and TTS services, and it needs no VAD or turn detection.
 
 ```python
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema

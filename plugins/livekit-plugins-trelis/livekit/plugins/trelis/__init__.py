@@ -16,7 +16,7 @@ from livekit.plugins.trelis.stt import (
 )
 from livekit.plugins.trelis.tts import TTS, ChunkedStream, default_sample_rate_for_model
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 logger = logging.getLogger("livekit.plugins.trelis")
 
