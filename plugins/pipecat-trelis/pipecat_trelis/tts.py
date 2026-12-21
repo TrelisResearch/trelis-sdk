@@ -40,7 +40,9 @@ def default_sample_rate_for_model(model: str) -> int:
     """Return the native mono PCM16 sample rate in Hz for a Trelis TTS model.
 
     ``streaming-text-to-speech-en`` (and aliases) outputs ``24000`` Hz;
-    ``multilingual-eu-tts`` and ``egyptian-arabic-tts`` output ``48000`` Hz.
+    ``tts`` (aliases ``tts-1``, ``multilingual-eu-tts``, ``text-to-speech``,
+    ``text-to-speech-1``) and ``tts-egyptian`` (aliases ``tts-egyptian-1``,
+    ``egyptian-arabic-tts``, ``text-to-speech-egyptian``) output ``48000`` Hz.
     """
     if model.strip().lower() in STREAMING_EN_TTS_MODELS:
         return 24000
@@ -59,7 +61,8 @@ class TrelisTTSService(TTSService):
 
     Supports ``streaming-text-to-speech-en`` (24 kHz English voices such as ``aoife``,
     ``conor``, ``claire``, ``hannah``, ``oliver``, ``maya``, ``ethan``, and ``arjun``),
-    ``multilingual-eu-tts`` (48 kHz), and ``egyptian-arabic-tts`` (48 kHz).
+    ``tts`` (48 kHz multilingual European, alias ``multilingual-eu-tts``), and
+    ``tts-egyptian`` (48 kHz Egyptian Arabic, alias ``egyptian-arabic-tts``).
     """
 
     Settings = TrelisTTSSettings
@@ -84,8 +87,8 @@ class TrelisTTSService(TTSService):
         Args:
             api_key: Trelis API key. Defaults to the ``TRELIS_API_KEY`` environment variable.
             base_url: Trelis API root URL.
-            model: TTS model identifier (``streaming-text-to-speech-en``, ``multilingual-eu-tts``,
-                or ``egyptian-arabic-tts``).
+            model: TTS model identifier (``streaming-text-to-speech-en``, ``tts``,
+                or ``tts-egyptian``, plus supported versioned IDs and aliases).
             voice: Voice preset identifier (default ``"default"``).
             language: Optional ISO-639-1 language hint or Pipecat :class:`Language`.
             response_format: Output audio format sent to ``POST /v1/audio/speech`` (default ``"pcm"``).

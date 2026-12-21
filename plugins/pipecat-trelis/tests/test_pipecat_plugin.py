@@ -264,10 +264,29 @@ async def test_stt_pipeline_finalize_metrics_and_empty_flush():
 
 
 def test_tts_inheritance_settings_and_sample_rates():
-    assert default_sample_rate_for_model("streaming-text-to-speech-en") == 24000
-    assert default_sample_rate_for_model("streaming-tts-en") == 24000
-    assert default_sample_rate_for_model("multilingual-eu-tts") == 48000
-    assert default_sample_rate_for_model("egyptian-arabic-tts") == 48000
+    for model_24k in (
+        "streaming-text-to-speech-en",
+        "streaming-text-to-speech-1-en",
+        "streaming-tts-en",
+        "streaming-tts-1-en",
+        "tts-en",
+        "tts-en-1",
+    ):
+        assert default_sample_rate_for_model(model_24k) == 24000
+
+    for model_48k in (
+        "tts",
+        "tts-1",
+        "multilingual-eu-tts",
+        "text-to-speech",
+        "text-to-speech-1",
+        "tts-egyptian",
+        "tts-egyptian-1",
+        "egyptian-arabic-tts",
+        "text-to-speech-egyptian",
+        "text-to-speech-egyptian-1",
+    ):
+        assert default_sample_rate_for_model(model_48k) == 48000
 
     tts_en = TrelisTTSService(
         api_key="tk_live_test",
