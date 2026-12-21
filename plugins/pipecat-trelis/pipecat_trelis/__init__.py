@@ -1,4 +1,4 @@
-"""Pipecat service adapters for Trelis Streaming ASR, Streaming TTS, Conversational Gemma and the voice agent."""
+"""Pipecat service adapters for Trelis Streaming ASR, Streaming TTS, Conversational Gemma, and Voice Agent."""
 
 from pipecat_trelis.llm import TrelisLLMConfig, create_llm_service
 from pipecat_trelis.realtime import (
@@ -7,22 +7,28 @@ from pipecat_trelis.realtime import (
     TrelisVoiceAgentError,
 )
 from pipecat_trelis.stt import (
+    TranscriptFrameEvent,
     TrelisSTTService,
     TrelisSTTSettings,
-    TranscriptFrameEvent,
     map_ws_event_to_frame,
 )
-from pipecat_trelis.tts import TrelisTTSService
+from pipecat_trelis.tts import (
+    TrelisTTSService,
+    TrelisTTSSettings,
+    default_sample_rate_for_model,
+)
 
 __all__ = [
+    "TranscriptFrameEvent",
     "TrelisLLMConfig",
     "TrelisRealtimeLLMService",
     "TrelisRealtimeLLMSettings",
     "TrelisSTTService",
     "TrelisSTTSettings",
     "TrelisTTSService",
+    "TrelisTTSSettings",
     "TrelisVoiceAgentError",
-    "TranscriptFrameEvent",
     "create_llm_service",
+    "default_sample_rate_for_model",
     "map_ws_event_to_frame",
 ]

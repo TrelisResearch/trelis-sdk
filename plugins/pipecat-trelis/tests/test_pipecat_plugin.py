@@ -17,26 +17,36 @@ from pipecat.frames.frames import (
     MetricsFrame,
     TranscriptionFinalizedFrame,
     TranscriptionFrame,
+    TTSAudioRawFrame,
+    TTSSpeakFrame,
+    TTSStartedFrame,
+    TTSStoppedFrame,
     VADUserStartedSpeakingFrame,
     VADUserStoppedSpeakingFrame,
 )
-from pipecat.metrics.metrics import STTUsageMetricsData, TTFBMetricsData
+from pipecat.metrics.metrics import (
+    STTUsageMetricsData,
+    TTFBMetricsData,
+    TTSUsageMetricsData,
+)
 from pipecat.observers.base_observer import BaseObserver, FramePushed
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.services.stt_service import STTService
+from pipecat.services.tts_service import TTSService
 from pipecat.transcriptions.language import Language
 from pipecat.workers.runner import WorkerRunner
-from websockets.protocol import State
-
 from pipecat_trelis import (
     TrelisSTTService,
     TrelisSTTSettings,
     TrelisTTSService,
+    TrelisTTSSettings,
     create_llm_service,
+    default_sample_rate_for_model,
     map_ws_event_to_frame,
 )
+from websockets.protocol import State
 
 
 class _FrameRecorder(FrameProcessor):
@@ -51,12 +61,15 @@ class _FrameRecorder(FrameProcessor):
 
 
 class _ErrorObserver(BaseObserver):
-    def __init__(self) -> None:
+    def __init__(self, source_type: type = STTService) -> None:
         super().__init__()
+        self._source_type = source_type
         self.errors: list[str] = []
 
     async def on_push_frame(self, data: FramePushed) -> None:
-        if isinstance(data.frame, ErrorFrame) and isinstance(data.source, STTService):
+        if isinstance(data.frame, ErrorFrame) and isinstance(
+            data.source, self._source_type
+        ):
             self.errors.append(data.frame.error)
 
 
@@ -120,7 +133,9 @@ def test_stt_ws_url_settings_and_frame_mapping():
     assert interim.text == "hello there"
     assert interim.result == {"type": "turn.eager_end", "text": "hello there"}
 
-    final = map_ws_event_to_frame({"type": "turn.end", "text": "Hello there.", "language": "en"})
+    final = map_ws_event_to_frame(
+        {"type": "turn.end", "text": "Hello there.", "language": "en"}
+    )
     assert isinstance(final, TranscriptionFrame)
     assert final.text == "Hello there."
     assert final.language == Language.EN
@@ -146,10 +161,12 @@ async def test_stt_pipeline_finalize_metrics_and_empty_flush():
 
     stt._websocket_connect = fake_connect  # type: ignore[method-assign]
     recorder = _FrameRecorder()
-    err_observer = _ErrorObserver()
+    err_observer = _ErrorObserver(STTService)
     worker = PipelineWorker(
         Pipeline([stt, recorder]),
-        params=PipelineParams(audio_in_sample_rate=16000, enable_metrics=True, enable_usage_metrics=True),
+        params=PipelineParams(
+            audio_in_sample_rate=16000, enable_metrics=True, enable_usage_metrics=True
+        ),
         observers=[err_observer],
     )
     runner = WorkerRunner(handle_sigint=False)
@@ -159,18 +176,27 @@ async def test_stt_pipeline_finalize_metrics_and_empty_flush():
     try:
         await asyncio.sleep(0.05)
         assert len(connect_calls) == 1
-        assert connect_calls[0][1]["additional_headers"]["Authorization"] == "Bearer tk_live_test"
+        assert (
+            connect_calls[0][1]["additional_headers"]["Authorization"]
+            == "Bearer tk_live_test"
+        )
 
-        await fake_ws.incoming.put(json.dumps({"type": "connected", "model": "streaming-transcription-1"}))
+        await fake_ws.incoming.put(
+            json.dumps({"type": "connected", "model": "streaming-transcription-1"})
+        )
         await worker.queue_frame(VADUserStartedSpeakingFrame(timestamp=time.time()))
         pcm_chunk = b"\x01\x00" * 1600  # 100 ms @ 16 kHz
-        await worker.queue_frame(InputAudioRawFrame(audio=pcm_chunk, sample_rate=16000, num_channels=1))
+        await worker.queue_frame(
+            InputAudioRawFrame(audio=pcm_chunk, sample_rate=16000, num_channels=1)
+        )
         await fake_ws.incoming.put(
             json.dumps({"type": "turn.update", "text": "hello", "language": "en"})
         )
         await asyncio.sleep(0.05)
 
-        await worker.queue_frame(VADUserStoppedSpeakingFrame(timestamp=time.time() + 0.15, stop_secs=0.2))
+        await worker.queue_frame(
+            VADUserStoppedSpeakingFrame(timestamp=time.time() + 0.15, stop_secs=0.2)
+        )
         await asyncio.sleep(0.05)
         assert pcm_chunk in fake_ws.sent
         assert "finalize" in fake_ws.sent
@@ -191,13 +217,17 @@ async def test_stt_pipeline_finalize_metrics_and_empty_flush():
 
         # Case 2: empty/pre-committed turn where flush_done arrives after finalize without turn.end
         await worker.queue_frame(VADUserStartedSpeakingFrame(timestamp=time.time()))
-        await worker.queue_frame(VADUserStoppedSpeakingFrame(timestamp=time.time() + 0.15, stop_secs=0.2))
+        await worker.queue_frame(
+            VADUserStoppedSpeakingFrame(timestamp=time.time() + 0.15, stop_secs=0.2)
+        )
         await asyncio.sleep(0.05)
         await fake_ws.incoming.put(json.dumps({"type": "flush_done"}))
         await asyncio.sleep(0.05)
 
         # Case 3: server error frame propagates as Pipecat ErrorFrame
-        await fake_ws.incoming.put(json.dumps({"type": "error", "detail": "upstream busy"}))
+        await fake_ws.incoming.put(
+            json.dumps({"type": "error", "detail": "upstream busy"})
+        )
         await asyncio.sleep(0.05)
 
         await worker.queue_frame(EndFrame())
@@ -212,12 +242,11 @@ async def test_stt_pipeline_finalize_metrics_and_empty_flush():
 
     interims = [f for f in recorder.frames if isinstance(f, InterimTranscriptionFrame)]
     finals = [f for f in recorder.frames if isinstance(f, TranscriptionFrame)]
-    finalized_only = [f for f in recorder.frames if isinstance(f, TranscriptionFinalizedFrame)]
+    finalized_only = [
+        f for f in recorder.frames if isinstance(f, TranscriptionFinalizedFrame)
+    ]
     metrics = [
-        item
-        for f in recorder.frames
-        if isinstance(f, MetricsFrame)
-        for item in f.data
+        item for f in recorder.frames if isinstance(f, MetricsFrame) for item in f.data
     ]
 
     assert [f.text for f in interims] == ["hello"]
@@ -228,18 +257,144 @@ async def test_stt_pipeline_finalize_metrics_and_empty_flush():
     assert len(finalized_only) == 1
     assert any("upstream busy" in err for err in err_observer.errors)
     assert any(isinstance(m, TTFBMetricsData) and m.value > 0 for m in metrics)
-    assert any(isinstance(m, STTUsageMetricsData) and m.value.audio_seconds > 0 for m in metrics)
+    assert any(
+        isinstance(m, STTUsageMetricsData) and m.value.audio_seconds > 0
+        for m in metrics
+    )
 
 
-async def test_tts_stream_and_llm_helper():
-    def handler(_req: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, content=b"\x05\x06\x07\x08")
+def test_tts_inheritance_settings_and_sample_rates():
+    assert default_sample_rate_for_model("streaming-text-to-speech-en") == 24000
+    assert default_sample_rate_for_model("streaming-tts-en") == 24000
+    assert default_sample_rate_for_model("multilingual-eu-tts") == 48000
+    assert default_sample_rate_for_model("egyptian-arabic-tts") == 48000
 
-    http = httpx.AsyncClient(base_url="https://api.trelis.com", transport=httpx.MockTransport(handler))
-    tts = TrelisTTSService(api_key="tk_live_test", model="egyptian-arabic-tts", http_client=http)
-    out = b"".join([c async for c in tts.run_tts("أهلاً")])
-    assert out == b"\x05\x06\x07\x08"
+    tts_en = TrelisTTSService(
+        api_key="tk_live_test",
+        settings=TrelisTTSSettings(
+            model="streaming-text-to-speech-en",
+            voice="aoife",
+            language=Language.EN,
+        ),
+    )
+    assert isinstance(tts_en, TTSService)
+    assert tts_en.model == "streaming-text-to-speech-en"
+    assert tts_en.voice == "aoife"
+    assert tts_en.language == "en"
+    assert tts_en.native_sample_rate == 24000
+    assert tts_en.build_request_body("Hello!") == {
+        "model": "streaming-text-to-speech-en",
+        "voice": "aoife",
+        "input": "Hello!",
+        "response_format": "pcm",
+        "stream": True,
+        "language": "en",
+    }
+
+    tts_eg = TrelisTTSService(api_key="tk_live_test", model="egyptian-arabic-tts")
+    assert tts_eg.native_sample_rate == 48000
+
+
+async def test_tts_pipeline_emits_started_audio_stopped_and_metrics():
+    seen_requests: list[dict[str, Any]] = []
+    pcm_payload = b"\x05\x06\x07\x08" * 240
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/v1/audio/speech"
+        assert req.headers["Authorization"] == "Bearer tk_live_test"
+        seen_requests.append(json.loads(req.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            content=pcm_payload,
+            headers={"X-Trelis-Sample-Rate": "24000"},
+        )
+
+    http = httpx.AsyncClient(
+        base_url="https://api.trelis.com", transport=httpx.MockTransport(handler)
+    )
+    tts = TrelisTTSService(
+        api_key="tk_live_test",
+        model="streaming-text-to-speech-en",
+        voice="aoife",
+        sample_rate=24000,
+        http_client=http,
+    )
+    assert isinstance(tts, TTSService)
+
+    recorder = _FrameRecorder()
+    worker = PipelineWorker(
+        Pipeline([tts, recorder]),
+        params=PipelineParams(
+            audio_out_sample_rate=24000, enable_metrics=True, enable_usage_metrics=True
+        ),
+    )
+    runner = WorkerRunner(handle_sigint=False)
+    await runner.add_workers(worker)
+    await worker.queue_frames([TTSSpeakFrame("Hello from Trelis!"), EndFrame()])
+    await asyncio.wait_for(runner.run(), timeout=5.0)
+
+    assert len(seen_requests) == 1
+    assert seen_requests[0]["model"] == "streaming-text-to-speech-en"
+    assert seen_requests[0]["voice"] == "aoife"
+    assert seen_requests[0]["input"] == "Hello from Trelis!"
+    assert seen_requests[0]["response_format"] == "pcm"
+    assert seen_requests[0]["stream"] is True
+
+    started = [f for f in recorder.frames if isinstance(f, TTSStartedFrame)]
+    audio_frames = [f for f in recorder.frames if isinstance(f, TTSAudioRawFrame)]
+    stopped = [f for f in recorder.frames if isinstance(f, TTSStoppedFrame)]
+    metrics = [
+        item for f in recorder.frames if isinstance(f, MetricsFrame) for item in f.data
+    ]
+
+    assert len(started) == 1
+    assert len(audio_frames) >= 1
+    assert len(stopped) == 1
+    assert b"".join(f.audio for f in audio_frames) == pcm_payload
+    assert all(f.sample_rate == 24000 for f in audio_frames)
+    assert all(f.num_channels == 1 for f in audio_frames)
+    assert (
+        recorder.frames.index(started[0])
+        < recorder.frames.index(audio_frames[0])
+        < recorder.frames.index(stopped[0])
+    )
+    assert any(isinstance(m, TTFBMetricsData) and m.value >= 0 for m in metrics)
+    assert any(
+        isinstance(m, TTSUsageMetricsData) and m.value == len("Hello from Trelis!")
+        for m in metrics
+    )
 
     llm = create_llm_service(api_key="tk_live_test")
     assert llm._settings.model == "gemma-4-e4b-conversational"
     assert str(llm._client.base_url).rstrip("/") == "https://api.trelis.com/v1"
+    await http.aclose()
+
+
+async def test_tts_pipeline_emits_error_frame_on_http_failure():
+    def handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, text="service busy")
+
+    http = httpx.AsyncClient(
+        base_url="https://api.trelis.com", transport=httpx.MockTransport(handler)
+    )
+    tts = TrelisTTSService(
+        api_key="tk_live_test",
+        model="multilingual-eu-tts",
+        sample_rate=48000,
+        http_client=http,
+    )
+    recorder = _FrameRecorder()
+    err_observer = _ErrorObserver(TTSService)
+    worker = PipelineWorker(
+        Pipeline([tts, recorder]),
+        params=PipelineParams(audio_out_sample_rate=48000),
+        observers=[err_observer],
+    )
+    runner = WorkerRunner(handle_sigint=False)
+    await runner.add_workers(worker)
+    await worker.queue_frames([TTSSpeakFrame("Bonjour!"), EndFrame()])
+    await asyncio.wait_for(runner.run(), timeout=5.0)
+
+    assert any("503" in err and "service busy" in err for err in err_observer.errors)
+    assert not any(isinstance(f, TTSAudioRawFrame) for f in recorder.frames)
+    await http.aclose()
