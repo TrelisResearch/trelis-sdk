@@ -1,23 +1,96 @@
 # `pipecat-trelis`
 
-Pipecat STT, TTS, Conversational Gemma and voice agent services for **`api.trelis.com`**.
+Official Pipecat integration for **[Trelis Speech API](https://trelis.com/api/)** (`https://api.trelis.com`), providing Streaming STT, Streaming TTS, Conversational Gemma LLM, and the unified Voice Agent with strict Zero Data Retention.
+
+Tested with `pipecat-ai >= 1.17.0, < 2` (verified on `1.19.0`).
+
+> Get an API key with instant no-card sandbox credits at **[console.trelis.com](https://console.trelis.com)**. Live rate card: [api.trelis.com/v1/pricing](https://api.trelis.com/v1/pricing).
+
+## Installation
+
+```bash
+uv add pipecat-trelis
+```
+
+Or with `pip`:
+
+```bash
+pip install pipecat-trelis
+export TRELIS_API_KEY="tk_live_..."
+```
+
+## Streaming STT, LLM & TTS Pipeline
+
+Use `TrelisSTTService` (`WebsocketSTTService`), `create_llm_service()` (`OpenAILLMService` targeting `gemma-4-e4b-conversational`), and `TrelisTTSService` (`TTSService`) inside any Pipecat `Pipeline`:
 
 ```python
+from pipecat.pipeline.pipeline import Pipeline
+from pipecat.pipeline.worker import PipelineParams, PipelineWorker
+from pipecat.processors.aggregators.llm_context import LLMContext
+from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
 from pipecat.transcriptions.language import Language
-from pipecat_trelis import TrelisSTTService, TrelisTTSService, create_llm_service
+from pipecat_trelis import (
+    TrelisSTTService,
+    TrelisSTTSettings,
+    TrelisTTSService,
+    TrelisTTSSettings,
+    create_llm_service,
+)
 
 stt = TrelisSTTService(
-    settings=TrelisSTTService.Settings(
+    settings=TrelisSTTSettings(
         model="streaming-transcription-1",
         language=Language.EN,
         turn_detection="auto",
+        include_fillers=False,
     ),
 )
-tts = TrelisTTSService(model="egyptian-arabic-tts")
-llm = create_llm_service()
+llm = create_llm_service(model="gemma-4-e4b-conversational")
+tts = TrelisTTSService(
+    settings=TrelisTTSSettings(
+        model="streaming-text-to-speech-en",
+        voice="aoife",
+    ),
+)
+
+context = LLMContext(messages=[{"role": "system", "content": "Be concise and helpful."}])
+aggregators = LLMContextAggregatorPair(context)
+
+worker = PipelineWorker(
+    Pipeline(
+        [
+            transport.input(),
+            stt,
+            aggregators.user(),
+            llm,
+            tts,
+            transport.output(),
+            aggregators.assistant(),
+        ]
+    ),
+    params=PipelineParams(audio_in_sample_rate=16000, audio_out_sample_rate=24000),
+)
 ```
 
-## Voice agent (preview)
+### Supported Models
+
+- **Streaming STT (`TrelisSTTService`):** `streaming-transcription-1` (480 ms causal streaming with native turn detection) and `streaming-multispeaker-transcription-1` (live speaker-attributed transcription).
+- **Streaming TTS (`TrelisTTSService`):**
+  - `streaming-text-to-speech-en`: `24000` Hz mono PCM16, English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
+  - `multilingual-eu-tts`: `48000` Hz mono PCM16 across European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).
+  - `egyptian-arabic-tts`: `48000` Hz mono PCM16 for Egyptian Arabic.
+- **Conversational LLM (`create_llm_service()`):** `gemma-4-e4b-conversational` via `https://api.trelis.com/v1`.
+
+## Running the Example
+
+See [`examples/stt_tts_bot.py`](./examples/stt_tts_bot.py) for a complete single-file example:
+
+```bash
+export TRELIS_API_KEY="tk_live_..."
+uv run python examples/stt_tts_bot.py
+```
+
+## Voice Agent (preview)
 
 > This is a preview, in English only. The [voice agent guide](https://trelis.com/api/voice-agent/) has the price, the voices and the data terms.
 
@@ -81,3 +154,9 @@ Without a greeting the agent waits for the caller, unless the context ends with 
 - A tool has 30 seconds to answer. If it takes longer, the agent tells the caller it cannot confirm the outcome yet instead of retrying; a result arriving later updates the next reply without the agent speaking up unprompted. Anything past 32,768 characters is cut.
 - Capacity is limited. If all places are taken, the plugin tries three times within a few seconds, then reports an error with the code `backend_unavailable`.
 - A dropped connection ends the call with an error. It does not reconnect.
+
+## Documentation & Support
+
+- Full API & pricing: https://trelis.com/api/
+- Source & issues: https://github.com/TrelisResearch/trelis-sdk
+- Maintained by Trelis LTD.

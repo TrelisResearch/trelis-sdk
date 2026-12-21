@@ -1,6 +1,8 @@
 # `livekit-plugins-trelis`
 
-Official LiveKit Agents plugin for **[Trelis Speech API](https://trelis.com/api/streaming-asr/)** (`https://api.trelis.com`), providing always-warm 480 ms causal streaming transcription with built-in turn detection and Zero Data Retention.
+Official LiveKit Agents plugin for **[Trelis Speech API](https://trelis.com/api/)** (`https://api.trelis.com`), providing Streaming STT, Streaming TTS, Conversational Gemma LLM, and the unified Voice Agent with strict Zero Data Retention.
+
+Tested with `livekit-agents >= 1.9.1, < 2` (verified on `1.9.6`).
 
 > Get an API key with instant no-card sandbox credits at **[console.trelis.com](https://console.trelis.com)**. Live rate card: [api.trelis.com/v1/pricing](https://api.trelis.com/v1/pricing).
 
@@ -11,26 +13,81 @@ pip install livekit-plugins-trelis
 export TRELIS_API_KEY="tk_live_..."
 ```
 
-## Streaming STT Quickstart
+For Conversational Gemma (`trelis.create_llm()`), also install `livekit-plugins-openai`:
+
+```bash
+pip install livekit-plugins-openai
+```
+
+## Streaming STT
+
+`trelis.STT` inherits `livekit.agents.stt.STT` and streams 16 kHz mono PCM16 over `wss://api.trelis.com/v1/audio/transcriptions/stream`, with synchronous `recognize()` support via `POST /v1/audio/transcriptions`.
 
 ```python
 from livekit.plugins import trelis
 
+# Single-speaker 480 ms causal streaming ASR with native turn detection
 stt = trelis.STT(
-    model="streaming-transcription",
+    model="streaming-transcription-1",
     language="en",
     turn_detection="auto",
     include_fillers=False,
+)
+
+# Multi-speaker diarized streaming ASR
+multispeaker_stt = trelis.STT(
+    model="streaming-multispeaker-transcription-1",
+    mode="verbatim",
 )
 ```
 
 ### Features
 
 - Always-warm 480 ms causal streaming across 20 core languages (46 hosted including Irish `ga`).
-- Native turn-lifecycle events (`turn.start`, `turn.update`, `turn.eager_end`, `turn.resume`, `turn.end`) and mid-stream filler toggles.
+- Native turn-lifecycle mapping (`turn.start` to `START_OF_SPEECH`, `turn.update` to `INTERIM_TRANSCRIPT`, `turn.eager_end` to `PREFLIGHT_TRANSCRIPT`, `turn.end` to `FINAL_TRANSCRIPT` + `END_OF_SPEECH`).
+- Live multi-speaker diarization with `streaming-multispeaker-transcription-1`.
 - Strict Zero Data Retention (synchronous and streaming traffic runs in memory with zero training).
 
-## Voice agent (preview)
+## Streaming TTS
+
+`trelis.TTS` inherits `livekit.agents.tts.TTS` and streams audio frames over chunked HTTP from `POST /v1/audio/speech` with automatic model-aware sample rates:
+
+- `streaming-text-to-speech-en`: `24000` Hz mono PCM16, built-in English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
+- `multilingual-eu-tts`: `48000` Hz mono PCM16 across European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).
+- `egyptian-arabic-tts`: `48000` Hz mono PCM16 for Egyptian Arabic.
+
+```python
+from livekit.plugins import trelis
+
+tts = trelis.TTS(
+    model="streaming-text-to-speech-en",
+    voice="aoife",
+)
+```
+
+## Conversational Gemma LLM
+
+`trelis.create_llm()` configures `livekit.plugins.openai.LLM` against `https://api.trelis.com/v1` with `gemma-4-e4b-conversational`:
+
+```python
+from livekit.plugins import trelis
+
+llm = trelis.create_llm(model="gemma-4-e4b-conversational", temperature=0.7)
+```
+
+## Running the STT + LLM + TTS Example
+
+See [`examples/stt_tts_agent.py`](./examples/stt_tts_agent.py) for a complete runnable voice agent combining `trelis.STT`, `trelis.create_llm()`, and `trelis.TTS`:
+
+```bash
+export TRELIS_API_KEY="tk_live_..."
+export LIVEKIT_URL="wss://..."
+export LIVEKIT_API_KEY="..."
+export LIVEKIT_API_SECRET="..."
+python examples/stt_tts_agent.py dev
+```
+
+## Voice Agent (preview)
 
 > This is a preview, in English only. The [voice agent guide](https://trelis.com/api/voice-agent/) has the price, the voices and the data terms.
 
@@ -82,8 +139,9 @@ LiveKit ignores the caller for the first 3 seconds of the agent's speech while e
 - Capacity is limited. If all places are taken, the plugin tries three times within a few seconds, then reports an error with the code `backend_unavailable`.
 - A dropped connection ends the call with an error. It does not reconnect.
 
-## Documentation
+## Documentation & Support
 
 - Streaming ASR specs & benchmarks: https://trelis.com/api/streaming-asr/
 - Full API & pricing: https://trelis.com/api/
-- Source: https://github.com/TrelisResearch/trelis-sdk
+- Source & issues: https://github.com/TrelisResearch/trelis-sdk
+- Maintained by Trelis LTD.
