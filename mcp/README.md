@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.trelisresearch/trelis-mcp -->
+
 # `trelis-mcp`
 
 Official Model Context Protocol (MCP) server for **[Trelis Speech API](https://trelis.com/api/)** (`https://api.trelis.com`) with strict Zero Data Retention (AICPA SOC 2 Type I engaged with Sensiba LLP).

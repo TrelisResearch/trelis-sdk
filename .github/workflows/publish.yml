@@ -21,6 +21,10 @@ on:
         description: "Also publish @trelis/sdk to npm"
         type: boolean
         default: false
+      publish_mcp_registry:
+        description: "Publish mcp/server.json to the Official MCP Registry via GitHub OIDC (requires trelis-mcp version live on PyPI)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -158,3 +162,40 @@ jobs:
           npm install
           npm test
           npm publish --access public
+
+  publish-mcp-registry:
+    needs: [publish-pypi-mcp]
+    if: >-
+      always() &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.publish_mcp_registry == true &&
+      (needs.publish-pypi-mcp.result == 'success' || needs.publish-pypi-mcp.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.47
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Sigstore cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "${archive}" "${base_url}/${archive}"
+          curl --fail --location --silent --show-error --output "${archive}.sigstore.json" "${base_url}/${archive}.sigstore.json"
+          cosign verify-blob \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release-publisher.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-issuer "https://token.actions.githubusercontent.com" \
+            --bundle "${archive}.sigstore.json" \
+            "${archive}"
+          tar -xzf "${archive}"
+      - name: Validate and publish to Official MCP Registry
+        run: |
+          ./mcp-publisher validate mcp/server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish mcp/server.json
