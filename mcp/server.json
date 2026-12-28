@@ -1,27 +1,28 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.trelisresearch/trelis-mcp",
-  "description": "Trelis Speech API MCP server: 48 kHz speaker separation ($0.06/hr), single-speaker ($0.02/hr) and 14-speaker diarized ($0.04/hr) transcription, and Hindi/Hinglish ASR with Zero Data Retention.",
+  "title": "Trelis Speech API",
+  "description": "Zero-retention Speech API MCP server: 48 kHz speaker separation and 14-speaker transcription.",
   "repository": {
     "url": "https://github.com/TrelisResearch/trelis-sdk",
     "source": "github",
     "subfolder": "mcp"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
     {
-      "registry_type": "pypi",
+      "registryType": "pypi",
       "identifier": "trelis-mcp",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "transport": {
         "type": "stdio"
       },
-      "environment_variables": [
+      "environmentVariables": [
         {
           "name": "TRELIS_API_KEY",
-          "description": "Trelis API key (get instant $0.25 no-card sandbox credits at https://console.trelis.com)",
-          "is_required": false,
-          "is_secret": true
+          "description": "Trelis API key (instant $0.25 no-card sandbox credits at https://console.trelis.com)",
+          "isRequired": false,
+          "isSecret": true
         }
       ]
     }
