@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.trelisresearch/trelis-mcp",
+  "name": "io.github.TrelisResearch/trelis-mcp",
   "title": "Trelis Speech API",
   "description": "Zero-retention Speech API MCP server: 48 kHz speaker separation and 14-speaker transcription.",
   "repository": {
@@ -8,12 +8,12 @@
     "source": "github",
     "subfolder": "mcp"
   },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "trelis-mcp",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "transport": {
         "type": "stdio"
       },

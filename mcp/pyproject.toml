@@ -1,6 +1,6 @@
 [project]
 name = "trelis-mcp"
-version = "0.1.1"
+version = "0.1.2"
 description = "Official MCP server for the Trelis Speech API: batch and multi-speaker transcription, Hindi/Hinglish ASR, and 48 kHz speaker separation with Zero Data Retention."
 readme = "README.md"
 requires-python = ">=3.10"

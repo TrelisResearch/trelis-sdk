@@ -1,4 +1,4 @@
-<!-- mcp-name: io.github.trelisresearch/trelis-mcp -->
+<!-- mcp-name: io.github.TrelisResearch/trelis-mcp -->
 
 # `trelis-mcp`
 
