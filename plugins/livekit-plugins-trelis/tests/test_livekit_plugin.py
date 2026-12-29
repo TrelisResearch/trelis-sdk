@@ -236,7 +236,7 @@ async def test_stt_sync_recognize_and_legacy_stream_pcm16():
 
 
 def test_tts_model_aware_sample_rates_and_request_body():
-    assert __version__ == "0.2.0"
+    assert __version__ == "0.2.1"
 
     for model_24k in (
         "streaming-text-to-speech-en",

@@ -2,6 +2,22 @@
 
 All notable changes to `livekit-plugins-trelis` are documented in this file.
 
+## 0.2.1 - 2026-12-29
+
+### Fixed
+
+- Voice agent: a caller turn that the server sends in pieces, for example after "hold on", is now one user message and one final transcript. Earlier pieces arrive as interim transcripts.
+- Voice agent: any server message now counts as a sign of life, so a missing pong no longer ends a working call, and a silent or blocked connection still fails after 90 seconds.
+
+### Added
+
+- Voice agent: `metrics_collected` events for each reply and for the billed session time.
+
+### Changed
+
+- `RealtimeModel.provider` is now `trelis`, matching `STT` and `TTS`.
+- Requires `livekit-agents>=1.9.3`. Streaming STT never worked on 1.9.1 or 1.9.2.
+
 ## 0.2.0 - 2026-12-21
 
 ### Added
