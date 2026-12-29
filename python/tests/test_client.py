@@ -177,6 +177,8 @@ async def test_voice_agent_handshake_streaming_and_tools(monkeypatch):
             greeting="Hello! How can I help?",
             tools=tools,
             playback_hold=True,
+            turn_patience="patient",
+            max_hold_s=10.0,
             input_encoding="mulaw",
             input_sample_rate=8000,
         )
@@ -216,6 +218,8 @@ async def test_voice_agent_handshake_streaming_and_tools(monkeypatch):
         "greeting": "Hello! How can I help?",
         "tools": tools,
         "playback_hold": True,
+        "turn_patience": "patient",
+        "max_hold_s": 10.0,
     }
     assert fake_ws.sent[1] == b"\x00" * 160
     assert json.loads(fake_ws.sent[2]) == {"type": "user.text", "delta": "Hi"}

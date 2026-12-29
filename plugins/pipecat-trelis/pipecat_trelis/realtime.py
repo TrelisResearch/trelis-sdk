@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
 import os
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 from loguru import logger
@@ -56,6 +57,7 @@ OPEN_TIMEOUT_S = 120.0  # Some languages start their speech server on demand.
 START_TIMEOUT_S = 30.0
 RETRY_DELAYS_S = (0.5, 1.0)
 PING_AFTER_S = 60.0  # The server hangs up after 180 s without a message.
+LIVENESS_TIMEOUT_S = 90.0  # Idle probe fires at 1/3; any inbound message or pong resets it.
 END_TIMEOUT_S = 3.0
 MAX_EARLY_AUDIO_BYTES = 5 * INPUT_SAMPLE_RATE * 2
 MAX_PROMPT_CHARS = 32_768
@@ -76,6 +78,10 @@ class TrelisRealtimeLLMSettings(LLMSettings):
 
     voice: str | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     language: Language | str | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    turn_patience: Literal["eager", "balanced", "patient"] | None | NotGiven = field(
+        default_factory=lambda: NOT_GIVEN
+    )
+    max_hold_s: float | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
 
 
 def build_prompt(instructions: str, history: list[tuple[str, str]]) -> str:
@@ -133,6 +139,8 @@ class TrelisRealtimeLLMService(LLMService):
             user_turn_completion_config=None,
             voice=None,
             language="en",
+            turn_patience=None,
+            max_hold_s=None,
         )
         if settings is not None:
             merged.apply_update(settings)
@@ -262,10 +270,12 @@ class TrelisRealtimeLLMService(LLMService):
             "tools": tools if is_given(tools) else None,
             "voice_preset": self._settings.voice,
             "greeting": self._greeting,
+            "turn_patience": self._settings.turn_patience if is_given(self._settings.turn_patience) else None,
+            "max_hold_s": self._settings.max_hold_s if is_given(self._settings.max_hold_s) else None,
             # Keep playback_hold off: Pipecat transports clear queued audio on InterruptionFrame rather
             # than pausing and resuming it, and the server already pauses sending new chunks on speech.start.
         }
-        return {key: value for key, value in start.items() if value}, first_text
+        return {key: value for key, value in start.items() if value is not None and value != "" and value != []}, first_text
 
     async def _send_audio(self, frame: InputAudioRawFrame) -> None:
         if not self._call_task or self._ending:
@@ -307,14 +317,12 @@ class TrelisRealtimeLLMService(LLMService):
             await self._send(early)
             if first_text:
                 await self._send({"type": "user.text", "delta": first_text})
-            while True:
-                try:
-                    message = await asyncio.wait_for(websocket.recv(), PING_AFTER_S)
-                except TimeoutError:
-                    await self._send({"type": "ping"})
-                    continue
-                if await self._handle_event(json.loads(message)):
-                    return
+            keepalive = asyncio.create_task(self._keepalive_loop())
+            try:
+                await self._receive_loop(websocket)
+            finally:
+                keepalive.cancel()
+                await asyncio.gather(keepalive, return_exceptions=True)
         except Exception as exc:
             if self._ending:
                 return
@@ -324,6 +332,72 @@ class TrelisRealtimeLLMService(LLMService):
             if self._responding:
                 await self._end_response()
             await self.push_error(f"Trelis voice agent: {exc}", exc, force_treat_as_permanent=True)
+
+    async def _keepalive_loop(self) -> None:
+        with contextlib.suppress(ConnectionClosed):
+            while True:
+                await asyncio.sleep(PING_AFTER_S)
+                await self._send({"type": "ping"})
+
+    async def _receive_loop(self, websocket: ClientConnection) -> None:
+        loop = asyncio.get_running_loop()
+        liveness_timeout = LIVENESS_TIMEOUT_S
+        ping_interval = liveness_timeout / 3
+        last_received = loop.time()
+        recv_task: asyncio.Task[str | bytes] = asyncio.create_task(websocket.recv())
+        probe: asyncio.Task[None] | None = None
+
+        async def _probe() -> None:
+            # Sending can block too, when the peer has stopped reading and the write buffer is full.
+            await (await websocket.ping())
+
+        try:
+            while True:
+                deadline = last_received + (liveness_timeout if probe else ping_interval)
+                tasks: list[asyncio.Task[Any]] = [recv_task]
+                if probe is not None:
+                    tasks.append(probe)
+                done, _ = await asyncio.wait(
+                    tasks,
+                    timeout=max(0.0, deadline - loop.time()),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if recv_task in done:
+                    try:
+                        message = recv_task.result()
+                    except ConnectionClosed:
+                        break
+                    last_received = loop.time()
+                    if probe is not None:
+                        probe.cancel()
+                        await asyncio.gather(probe, return_exceptions=True)
+                        probe = None
+                    if await self._handle_event(json.loads(message)):
+                        return
+                    recv_task = asyncio.create_task(websocket.recv())
+                    continue
+
+                if probe is not None and probe in done:
+                    try:
+                        probe.result()
+                    except ConnectionClosed:
+                        break
+                    last_received = loop.time()
+                    probe = None
+                    continue
+
+                if loop.time() - last_received >= liveness_timeout:
+                    raise TrelisVoiceAgentError(
+                        f"No messages received from the voice agent for {liveness_timeout:g} seconds."
+                    )
+                probe = asyncio.create_task(_probe())
+        finally:
+            pending = [task for task in (recv_task, probe) if task is not None]
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+        if not self._ending:
+            raise TrelisVoiceAgentError("The server ended the call.")
 
     async def _open_call(self, start: dict[str, Any]) -> ClientConnection:
         if not self.api_key:
@@ -352,6 +426,8 @@ class TrelisRealtimeLLMService(LLMService):
             self.build_ws_url(),
             additional_headers={"Authorization": f"Bearer {self.api_key}"},
             open_timeout=OPEN_TIMEOUT_S,
+            ping_interval=None,
+            ping_timeout=None,
             max_size=None,
         )
         try:

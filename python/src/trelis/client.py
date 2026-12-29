@@ -701,6 +701,8 @@ class _AsyncRealtime:
         greeting: str | None = None,
         tools: list[dict[str, Any]] | None = None,
         playback_hold: bool = False,
+        turn_patience: str | None = None,
+        max_hold_s: float | None = None,
         reference_audio_b64: str | None = None,
         reference_text: str | None = None,
         output_modalities: list[str] | None = None,
@@ -725,6 +727,10 @@ class _AsyncRealtime:
             start["tools"] = tools
         if playback_hold:
             start["playback_hold"] = True
+        if turn_patience is not None:
+            start["turn_patience"] = turn_patience
+        if max_hold_s is not None:
+            start["max_hold_s"] = max_hold_s
         if reference_audio_b64 is not None:
             start["reference_audio_b64"] = reference_audio_b64
         if reference_text is not None:

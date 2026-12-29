@@ -72,6 +72,8 @@ class RealtimeModel(llm.RealtimeModel):
         language: str = "en",
         voice: str | None = None,
         greeting: str | None = None,
+        turn_patience: Literal["eager", "balanced", "patient"] | None = None,
+        max_hold_s: float | None = None,
         api_key: str | None = None,
         base_url: str = "https://api.trelis.com",
     ) -> None:
@@ -82,6 +84,8 @@ class RealtimeModel(llm.RealtimeModel):
             language: Language the caller and the agent speak.
             voice: Voice preset. Defaults to the language's own voice.
             greeting: Words the agent speaks as soon as a new conversation starts.
+            turn_patience: Optional turn-taking preset: ``"eager"``, ``"balanced"`` (default), or ``"patient"``.
+            max_hold_s: Optional ceiling in seconds (0.5 to 120.0) on silent mid-thought holds. Defaults to no ceiling.
             api_key: Trelis API key. Defaults to the ``TRELIS_API_KEY`` environment variable.
             base_url: API root.
         """
@@ -100,6 +104,8 @@ class RealtimeModel(llm.RealtimeModel):
         self._language = language
         self._voice = voice
         self._greeting = greeting
+        self._turn_patience = turn_patience
+        self._max_hold_s = max_hold_s
         self._api_key = (api_key or os.environ.get("TRELIS_API_KEY", "")).strip()
         self._base_url = base_url.rstrip("/")
 
@@ -401,10 +407,12 @@ class RealtimeSession(llm.RealtimeSession[Any]):
             "tools": self._tools.parse_function_tools("openai", strict=False),
             "voice_preset": self._model._voice,
             "greeting": self._opening(),
+            "turn_patience": self._model._turn_patience,
+            "max_hold_s": self._model._max_hold_s,
             # Keep playback_hold off: LiveKit interruptions discard buffered audio rather than pausing
             # and resuming it, and the server already pauses sending new chunks on speech.start.
         }
-        return {key: value for key, value in start.items() if value}
+        return {key: value for key, value in start.items() if value is not None and value != "" and value != []}
 
     async def _open_call(self, start: dict[str, Any]) -> ClientConnection:
         if not self._model._api_key:
