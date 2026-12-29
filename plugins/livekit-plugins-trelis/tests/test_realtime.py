@@ -523,3 +523,11 @@ async def test_usage_is_reported_for_each_reply_and_the_billed_time(server: Fake
     assert [item.session_duration for item in usage] == [0, 1.0]  # The server says how long it billed.
     assert usage[0].cancelled is False
     assert usage[0].metadata.model_provider == "trelis"
+
+
+async def test_turn_patience_and_max_hold_are_sent_in_session_start(server: FakeServer) -> None:
+    async with running(server, turn_patience="patient", max_hold_s=12.5):
+        await until(lambda: server.socket)
+    start = server.received("session.start")[0]
+    assert start["turn_patience"] == "patient"
+    assert start["max_hold_s"] == 12.5
