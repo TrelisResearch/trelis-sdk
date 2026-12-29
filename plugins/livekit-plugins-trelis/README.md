@@ -2,7 +2,7 @@
 
 Official LiveKit Agents plugin for **[Trelis Speech API](https://trelis.com/api/)** (`https://api.trelis.com`), providing Streaming STT, Streaming TTS, Conversational Gemma LLM, and the unified Voice Agent with strict Zero Data Retention.
 
-Tested with `livekit-agents >= 1.9.1, < 2` (verified on `1.9.6`).
+Tested with `livekit-agents >= 1.9.3, < 2` (verified on `1.9.6`).
 
 > Get an API key with instant no-card sandbox credits at **[console.trelis.com](https://console.trelis.com)**. Live rate card: [api.trelis.com/v1/pricing](https://api.trelis.com/v1/pricing).
 

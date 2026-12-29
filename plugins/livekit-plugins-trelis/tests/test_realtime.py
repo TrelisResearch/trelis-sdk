@@ -450,7 +450,38 @@ async def test_messages_keep_connection_alive_without_pongs(server: FakeServer, 
     assert ping_calls >= 2
 
 
-async def test_silent_dead_connection_times_out(server: FakeServer, monkeypatch: pytest.MonkeyPatch):
+async def test_caller_turn_sent_in_pieces_is_one_message(server: FakeServer) -> None:
+    async with running(server) as call:
+        transcripts: list[tuple[str, bool]] = []
+        call.session.on(
+            "user_input_transcribed",
+            lambda event: transcripts.append((event.transcript, event.is_final)),
+        )
+        await until(lambda: server.socket)
+        # The caller asks for a moment, so the server holds the turn open.
+        await server.send("user.text.delta", delta="Hold on.")
+        await until(lambda: transcripts)
+        assert call.spoken() == []
+        await server.send("user.text.delta", delta="Where is order seven?")
+        await server.send("user.speech.pause")
+        await server.speak("It has shipped.")
+        await server.end_reply()
+        await until(lambda: len(call.spoken()) == 2)
+        assert call.spoken() == [
+            ("user", "Hold on. Where is order seven?", False),
+            ("assistant", "It has shipped.", False),
+        ]
+        assert transcripts == [
+            ("Hold on.", False),
+            ("Hold on. Where is order seven?", False),
+            ("Hold on. Where is order seven?", True),
+        ]
+
+
+@pytest.mark.parametrize("send_blocks", [False, True])
+async def test_silent_dead_connection_times_out(
+    server: FakeServer, monkeypatch: pytest.MonkeyPatch, send_blocks: bool
+) -> None:
     monkeypatch.setattr(realtime, "LIVENESS_TIMEOUT_S", 0.12)
     real_connect = realtime.connect
     ping_calls = 0
@@ -461,6 +492,8 @@ async def test_silent_dead_connection_times_out(server: FakeServer, monkeypatch:
         async def ignored_ping(*_pargs: Any, **_pkwargs: Any) -> asyncio.Future[float]:
             nonlocal ping_calls
             ping_calls += 1
+            if send_blocks:  # The peer has stopped reading and the write buffer is full.
+                await asyncio.Event().wait()
             return asyncio.get_running_loop().create_future()
 
         monkeypatch.setattr(ws, "ping", ignored_ping)
@@ -472,6 +505,21 @@ async def test_silent_dead_connection_times_out(server: FakeServer, monkeypatch:
         await until(lambda: server.socket)
         await until(lambda: call.errors)
 
-    assert ping_calls >= 1
+    assert ping_calls == 1
     assert [error.recoverable for error in call.errors] == [False]
     assert "No messages received" in str(call.errors[0].error)
+
+
+async def test_usage_is_reported_for_each_reply_and_the_billed_time(server: FakeServer):
+    collected: list[Any] = []
+    async with running(server) as call:
+        call.session.on("metrics_collected", lambda event: collected.append(event.metrics))
+        await until(lambda: server.socket)
+        await server.caller_says("Hello?")
+        await server.speak("Hi.")
+        await server.end_reply()
+        await until(lambda: len(call.spoken()) == 2)
+    usage = [item for item in collected if item.type == "realtime_model_metrics"]
+    assert [item.session_duration for item in usage] == [0, 1.0]  # The server says how long it billed.
+    assert usage[0].cancelled is False
+    assert usage[0].metadata.model_provider == "trelis"
