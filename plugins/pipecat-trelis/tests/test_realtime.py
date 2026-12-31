@@ -437,14 +437,19 @@ def test_long_history_keeps_its_latest_part():
     assert prompt.endswith("the latest words")
 
 
-async def test_turn_patience_and_max_hold_are_sent_in_session_start(server: FakeServer):
-    settings = realtime.TrelisRealtimeLLMSettings(turn_patience="patient", max_hold_s=15.0)
+async def test_call_options_are_sent(server: FakeServer):
+    settings = realtime.TrelisRealtimeLLMSettings(
+        language="fr", turn_patience="patient", max_hold_s=15.0, style_preset="warm", keywords=["Trelis"]
+    )
     async with running(server, settings=settings) as call:
         await until(lambda: server.socket)
         await call.end()
     start = server.received("session.start")[0]
     assert start["turn_patience"] == "patient"
     assert start["max_hold_s"] == 15.0
+    assert start["style_preset"] == "warm"
+    assert start["keywords"] == ["Trelis"]
+    assert "language=fr" in server.path
 
 
 async def test_caller_turn_sent_in_pieces_is_one_message(server: FakeServer):

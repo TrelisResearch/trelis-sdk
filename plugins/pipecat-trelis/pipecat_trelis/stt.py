@@ -26,8 +26,11 @@ from pipecat.utils.time import time_now_iso8601
 from pipecat.utils.tracing.service_decorators import traced_stt
 from websockets.protocol import State
 
-_DEFAULT_MODEL = "streaming-transcription-1"
+_DEFAULT_MODEL = "streaming-transcription"
 _DEFAULT_TTFS_P99 = 0.35
+_OPEN_TIMEOUT_S = 120.0  # Some models start their server on demand.
+_INTERIM_EVENTS = ("turn.update", "turn.eager_end", "turn.resume", "transcript.partial")
+_FINAL_EVENTS = ("turn.end", "transcript.final")
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ class TrelisSTTSettings(STTSettings):
     turn_detection: str | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     include_fillers: bool | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     script: str | NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    keywords: list[str] | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
 
 
 def _parse_language(value: Any) -> Language | None:
@@ -67,18 +71,19 @@ def _parse_language(value: Any) -> Language | None:
 def map_ws_event_to_frame(event: dict[str, Any]) -> Frame | None:
     """Convert a Trelis Streaming ASR JSON event into a Pipecat transcription frame."""
     etype = event.get("type")
-    if etype not in ("turn.update", "turn.eager_end", "turn.resume", "turn.end"):
+    if etype not in _INTERIM_EVENTS + _FINAL_EVENTS:
         return None
 
     text = str(event.get("text") or "")
     language = _parse_language(event.get("language"))
     ts = str(event.get("timestamp") or "")
+    speaker = str(event.get("speaker") or "")
 
-    if etype == "turn.end":
-        return TranscriptionFrame(text=text, user_id="", timestamp=ts, language=language, result=event)
+    if etype in _FINAL_EVENTS:
+        return TranscriptionFrame(text=text, user_id=speaker, timestamp=ts, language=language, result=event)
     return InterimTranscriptionFrame(
         text=text,
-        user_id="",
+        user_id=speaker,
         timestamp=ts,
         language=language,
         result=event,
@@ -86,7 +91,11 @@ def map_ws_event_to_frame(event: dict[str, Any]) -> Frame | None:
 
 
 class TrelisSTTService(WebsocketSTTService):
-    """Streaming Speech-to-Text service backed by Trelis Streaming ASR WebSocket."""
+    """Streaming Speech-to-Text service backed by Trelis Streaming ASR WebSocket.
+
+    With ``streaming-multispeaker-transcription``, each frame's ``user_id`` is the speaker label
+    (for example ``speaker_0``).
+    """
 
     Settings = TrelisSTTSettings
     _settings: TrelisSTTSettings
@@ -101,6 +110,7 @@ class TrelisSTTService(WebsocketSTTService):
         turn_detection: str | None = None,
         include_fillers: bool | None = None,
         script: str | None = None,
+        keywords: list[str] | None = None,
         sample_rate: int | None = None,
         encoding: str = "pcm_s16le",
         extra_headers: dict[str, str] | None = None,
@@ -116,6 +126,7 @@ class TrelisSTTService(WebsocketSTTService):
             turn_detection="auto",
             include_fillers=True,
             script="default",
+            keywords=None,
         )
         if model is not None:
             default_settings.model = model
@@ -129,6 +140,8 @@ class TrelisSTTService(WebsocketSTTService):
             default_settings.include_fillers = include_fillers
         if script is not None:
             default_settings.script = script
+        if keywords is not None:
+            default_settings.keywords = keywords
         if settings is not None:
             default_settings.apply_update(settings)
             if isinstance(default_settings.language, str) and default_settings.language.strip().lower() == "auto":
@@ -193,6 +206,8 @@ class TrelisSTTService(WebsocketSTTService):
             params["language"] = self.language
         if self.script and self.script != "default":
             params["script"] = self.script
+        if self._settings.keywords:
+            params["keywords"] = json.dumps(self._settings.keywords, ensure_ascii=False)
         return f"{ws_base}/v1/audio/transcriptions/stream?{urlencode(params)}"
 
     async def setup(self, setup: FrameProcessorSetup) -> None:
@@ -240,7 +255,7 @@ class TrelisSTTService(WebsocketSTTService):
         if not changed:
             return changed
 
-        if "model" in changed or "language" in changed:
+        if changed.keys() & {"model", "language", "keywords"}:
             await self._request_reconnect()
             return changed
 
@@ -282,6 +297,7 @@ class TrelisSTTService(WebsocketSTTService):
             self._websocket = await self._websocket_connect(
                 self.build_ws_url(),
                 additional_headers=headers,
+                open_timeout=_OPEN_TIMEOUT_S,
             )
             await self._call_event_handler("on_connected")
         except Exception as exc:
@@ -344,13 +360,14 @@ class TrelisSTTService(WebsocketSTTService):
 
         text = str(data.get("text") or "").strip()
         language = _parse_language(data.get("language"))
+        user_id = str(data.get("speaker") or self._user_id)
 
-        if etype in ("turn.update", "turn.eager_end", "turn.resume"):
+        if etype in _INTERIM_EVENTS:
             if text:
                 await self.push_frame(
                     InterimTranscriptionFrame(
                         text=text,
-                        user_id=self._user_id,
+                        user_id=user_id,
                         timestamp=time_now_iso8601(),
                         language=language,
                         result=data,
@@ -358,7 +375,7 @@ class TrelisSTTService(WebsocketSTTService):
                 )
             return
 
-        if etype == "turn.end":
+        if etype in _FINAL_EVENTS:
             reason = str(data.get("reason") or "")
             from_finalize = reason in ("manual_flush", "finalize")
             if from_finalize:
@@ -368,7 +385,7 @@ class TrelisSTTService(WebsocketSTTService):
                 await self.push_frame(
                     TranscriptionFrame(
                         text=text,
-                        user_id=self._user_id,
+                        user_id=user_id,
                         timestamp=time_now_iso8601(),
                         language=language,
                         result=data,

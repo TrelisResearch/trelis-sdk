@@ -6,6 +6,7 @@ import asyncio
 import json
 import time
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from pipecat.frames.frames import (
@@ -107,7 +108,7 @@ def test_stt_ws_url_settings_and_frame_mapping():
     assert isinstance(svc, STTService)
     url = svc.build_ws_url()
     assert url.startswith("wss://api.trelis.com/v1/audio/transcriptions/stream?")
-    assert "model=streaming-transcription-1" in url
+    assert "model=streaming-transcription&" in url
     assert "language=en" in url
     assert "turn_detection=auto" in url
     assert "include_fillers=true" in url
@@ -140,6 +141,52 @@ def test_stt_ws_url_settings_and_frame_mapping():
     assert final.text == "Hello there."
     assert final.language == Language.EN
     assert map_ws_event_to_frame({"type": "connected"}) is None
+
+    speaker = map_ws_event_to_frame({"type": "transcript.final", "text": "Hi.", "speaker": "speaker_1"})
+    assert isinstance(speaker, TranscriptionFrame)
+    assert speaker.user_id == "speaker_1"
+
+
+def test_stt_keywords_may_contain_commas():
+    svc = TrelisSTTService(api_key="tk_live_test", keywords=["Trelis", "Smith, Jones"])
+    query = parse_qs(urlsplit(svc.build_ws_url()).query)
+    assert json.loads(query["keywords"][0]) == ["Trelis", "Smith, Jones"]
+
+
+async def test_multispeaker_transcripts_carry_the_speaker():
+    fake_ws = _FakeWebsocket()
+    stt = TrelisSTTService(api_key="tk_live_test", model="streaming-multispeaker-transcription")
+
+    async def fake_connect(uri: str, **kwargs: Any) -> _FakeWebsocket:
+        return fake_ws
+
+    stt._websocket_connect = fake_connect  # type: ignore[method-assign]
+    recorder = _FrameRecorder()
+    worker = PipelineWorker(Pipeline([stt, recorder]), params=PipelineParams(audio_in_sample_rate=16000))
+    runner = WorkerRunner(handle_sigint=False)
+    await runner.add_workers(worker)
+    task = asyncio.create_task(runner.run())
+    await asyncio.sleep(0.05)
+    for kind, text, speaker in (
+        ("transcript.partial", "Good", "speaker_0"),
+        ("transcript.final", "Good morning.", "speaker_0"),
+        ("transcript.final", "Hello.", "speaker_1"),
+    ):
+        await fake_ws.incoming.put(json.dumps({"type": kind, "text": text, "speaker": speaker}))
+    await asyncio.sleep(0.05)
+    await worker.queue_frame(EndFrame())
+    await asyncio.wait_for(task, timeout=5.0)
+
+    heard = [
+        (type(f), f.user_id, f.text)
+        for f in recorder.frames
+        if isinstance(f, (InterimTranscriptionFrame, TranscriptionFrame))
+    ]
+    assert heard == [
+        (InterimTranscriptionFrame, "speaker_0", "Good"),
+        (TranscriptionFrame, "speaker_0", "Good morning."),
+        (TranscriptionFrame, "speaker_1", "Hello."),
+    ]
 
 
 async def test_stt_pipeline_finalize_metrics_and_empty_flush():
@@ -180,6 +227,7 @@ async def test_stt_pipeline_finalize_metrics_and_empty_flush():
             connect_calls[0][1]["additional_headers"]["Authorization"]
             == "Bearer tk_live_test"
         )
+        assert connect_calls[0][1]["open_timeout"] == 120.0
 
         await fake_ws.incoming.put(
             json.dumps({"type": "connected", "model": "streaming-transcription-1"})
@@ -271,6 +319,10 @@ def test_tts_inheritance_settings_and_sample_rates():
         "streaming-tts-1-en",
         "tts-en",
         "tts-en-1",
+        "streaming-text-to-speech",
+        "streaming-text-to-speech-2",
+        "streaming-tts-2-en",
+        "tts-en-2",
     ):
         assert default_sample_rate_for_model(model_24k) == 24000
 

@@ -39,7 +39,7 @@ from pipecat_trelis import (
 
 stt = TrelisSTTService(
     settings=TrelisSTTSettings(
-        model="streaming-transcription",  # latest: streaming-transcription-1
+        model="streaming-transcription",
         language=Language.EN,
         turn_detection="auto",
         include_fillers=False,
@@ -74,13 +74,13 @@ worker = PipelineWorker(
 
 ### Supported Models
 
-- **Streaming STT (`TrelisSTTService`, GA):** `streaming-transcription` (latest `streaming-transcription-1`, 480 ms causal streaming with native turn detection) and `streaming-multispeaker-transcription` (latest `streaming-multispeaker-transcription-1`, live speaker-attributed transcription).
+- **Streaming STT (`TrelisSTTService`, GA):** `streaming-transcription` (480 ms causal streaming with native turn detection) and `streaming-multispeaker-transcription` (live speaker-attributed transcription, with the speaker label in each frame's `user_id`). Pass `keywords=[...]` to help it recognize names and jargon.
 - **Streaming TTS (`TrelisTTSService`, GA):**
-  - `streaming-text-to-speech-en` (latest `streaming-text-to-speech-1-en`, aliases `streaming-tts-en`, `tts-en`, `tts-en-1`): `24000` Hz mono PCM16, English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
-  - `tts` (latest `tts-1`, aliases `multilingual-eu-tts`, `text-to-speech`, `text-to-speech-1`): `48000` Hz mono PCM16 across European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).
-  - `tts-egyptian` (latest `tts-egyptian-1`, aliases `egyptian-arabic-tts`, `text-to-speech-egyptian`): `48000` Hz mono PCM16 for Egyptian Arabic.
-- **Conversational LLM (`create_llm_service()`, GA):** `gemma-4-e4b-conversational` (latest `gemma-4-e4b-conversational-1`) via `https://api.trelis.com/v1`.
-- **Voice Agent (`TrelisRealtimeLLMService`, preview):** `cascade` (latest `cascade-1`, English only).
+  - `streaming-text-to-speech-en` (aliases `streaming-tts-en`, `tts-en`, `tts-en-1`): `24000` Hz mono PCM16, English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
+  - `tts` (aliases `multilingual-eu-tts`, `text-to-speech`, `text-to-speech-1`): `48000` Hz mono PCM16 across European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).
+  - `tts-egyptian` (aliases `egyptian-arabic-tts`, `text-to-speech-egyptian`): `48000` Hz mono PCM16 for Egyptian Arabic.
+- **Conversational LLM (`create_llm_service()`, GA):** `gemma-4-e4b-conversational` via `https://api.trelis.com/v1`.
+- **Voice Agent (`TrelisRealtimeLLMService`, preview):** `cascade` (eight languages).
 
 ## Running the Example
 
@@ -93,7 +93,7 @@ uv run python examples/stt_tts_bot.py
 
 ## Voice Agent (preview)
 
-> This is a preview (`cascade`, latest `cascade-1`), in English only. The [voice agent guide](https://trelis.com/api/voice-agent/) has the price, the voices and the data terms.
+> This is a preview (`cascade`). It speaks English, French, German, Spanish, Portuguese, Italian, Egyptian Arabic and Dutch: set `language` in the settings. The [voice agent guide](https://trelis.com/api/voice-agent/) has the price, the voices and the data terms.
 
 `TrelisRealtimeLLMService` targets `model="cascade"` and exposes a whole voice agent in one service: it listens, decides when the caller has finished, answers, calls your tools and speaks. It stops as soon as the caller interrupts. It replaces the STT, LLM and TTS services, and it needs no VAD or turn detection.
 
@@ -146,6 +146,16 @@ async def run_agent(transport):  # Any Pipecat transport: WebRTC, a phone line, 
 ```
 
 Without a greeting the agent waits for the caller, unless the context ends with a user message for it to answer. To make it speak later, queue an `LLMMessagesAppendFrame` with `run_llm=True`. `TTSSpeakFrame` has no effect.
+
+### Options
+
+Set these in `TrelisRealtimeLLMService.Settings`:
+
+- `language`: for example `"fr"`. The default is `"en"`.
+- `voice`: a voice from `GET https://api.trelis.com/v1/audio/voices?model=cascade`. The default is the language's first voice.
+- `style_preset`: `"conversational"` (default), `"concise"`, `"formal"` or `"warm"`.
+- `keywords`: names and jargon to recognize.
+- `turn_patience`: `"eager"`, `"balanced"` or `"patient"`, for how long to wait when the caller pauses. `max_hold_s` caps that wait.
 
 ### Limits
 
