@@ -28,7 +28,7 @@ from livekit.plugins import trelis
 
 # Single-speaker 480 ms causal streaming ASR with native turn detection
 stt = trelis.STT(
-    model="streaming-transcription",  # latest: streaming-transcription-1
+    model="streaming-transcription",  # latest: streaming-transcription-2
     language="en",
     turn_detection="auto",
     include_fillers=False,
