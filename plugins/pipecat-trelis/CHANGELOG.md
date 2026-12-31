@@ -2,6 +2,24 @@
 
 All notable changes to `pipecat-trelis` are documented in this file.
 
+## 0.3.0 - 2026-12-31
+
+### Fixed
+
+- `TrelisSTTService` now reports transcripts from `streaming-multispeaker-transcription`, with the speaker label in `user_id`. Earlier versions dropped them.
+- `TrelisSTTService` waits up to 120 seconds to connect, because the multi-speaker server starts on demand.
+- Every `streaming-text-to-speech` version, including `streaming-text-to-speech-2`, is recognized as 24 kHz.
+- Voice agent: a silent or blocked connection now fails after 90 seconds instead of hanging.
+
+### Added
+
+- Voice agent settings: `style_preset`, `keywords`, `turn_patience` and `max_hold_s`.
+- `keywords` for `TrelisSTTService`.
+
+### Changed
+
+- The default STT model is now `streaming-transcription`, which always points to the latest version.
+
 ## 0.2.0 - 2026-12-21
 
 ### Added

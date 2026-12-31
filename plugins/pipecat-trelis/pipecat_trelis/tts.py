@@ -24,16 +24,8 @@ from pipecat.utils.tracing.service_decorators import traced_tts
 DEFAULT_MODEL = "multilingual-eu-tts"
 DEFAULT_VOICE = "default"
 
-STREAMING_EN_TTS_MODELS = frozenset(
-    {
-        "streaming-text-to-speech-en",
-        "streaming-text-to-speech-1-en",
-        "streaming-tts-en",
-        "streaming-tts-1-en",
-        "tts-en",
-        "tts-en-1",
-    }
-)
+# Prefixes, so that a new version such as ``streaming-text-to-speech-3`` needs no plugin release.
+STREAMING_TTS_PREFIXES = ("streaming-text-to-speech", "streaming-tts", "tts-en")
 
 
 def default_sample_rate_for_model(model: str) -> int:
@@ -44,7 +36,7 @@ def default_sample_rate_for_model(model: str) -> int:
     ``text-to-speech-1``) and ``tts-egyptian`` (aliases ``tts-egyptian-1``,
     ``egyptian-arabic-tts``, ``text-to-speech-egyptian``) output ``48000`` Hz.
     """
-    if model.strip().lower() in STREAMING_EN_TTS_MODELS:
+    if model.strip().lower().startswith(STREAMING_TTS_PREFIXES):
         return 24000
     return 48000
 

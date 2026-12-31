@@ -82,6 +82,8 @@ class TrelisRealtimeLLMSettings(LLMSettings):
         default_factory=lambda: NOT_GIVEN
     )
     max_hold_s: float | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    style_preset: str | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
+    keywords: list[str] | None | NotGiven = field(default_factory=lambda: NOT_GIVEN)
 
 
 def build_prompt(instructions: str, history: list[tuple[str, str]]) -> str:
@@ -122,7 +124,10 @@ class TrelisRealtimeLLMService(LLMService):
             api_key: Trelis API key. Defaults to the ``TRELIS_API_KEY`` environment variable.
             base_url: API root.
             greeting: Words the agent speaks as soon as the call starts.
-            settings: Instructions (``system_instruction``), ``voice``, ``language`` and ``model``.
+            settings: Instructions (``system_instruction``), ``voice``, ``language``, ``model``,
+                ``style_preset`` (``conversational``, ``concise``, ``formal`` or ``warm``),
+                ``keywords`` to recognize, and the turn-taking options ``turn_patience`` and
+                ``max_hold_s``.
             **kwargs: Passed to :class:`LLMService`.
         """
         merged = self.Settings(
@@ -141,6 +146,8 @@ class TrelisRealtimeLLMService(LLMService):
             language="en",
             turn_patience=None,
             max_hold_s=None,
+            style_preset=None,
+            keywords=None,
         )
         if settings is not None:
             merged.apply_update(settings)
@@ -272,6 +279,8 @@ class TrelisRealtimeLLMService(LLMService):
             "greeting": self._greeting,
             "turn_patience": self._settings.turn_patience if is_given(self._settings.turn_patience) else None,
             "max_hold_s": self._settings.max_hold_s if is_given(self._settings.max_hold_s) else None,
+            "style_preset": self._settings.style_preset if is_given(self._settings.style_preset) else None,
+            "keywords": self._settings.keywords if is_given(self._settings.keywords) else None,
             # Keep playback_hold off: Pipecat transports clear queued audio on InterruptionFrame rather
             # than pausing and resuming it, and the server already pauses sending new chunks on speech.start.
         }
