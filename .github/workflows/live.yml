@@ -1,0 +1,61 @@
+name: Live plugin check
+
+# Runs the real plugins against the real API. On a pull request it tests the code in the branch. On the
+# schedule it tests what users install: the newest plugin on PyPI with the newest framework.
+
+on:
+  pull_request:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    # Pull requests from forks cannot read the key.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - plugin: pipecat
+            package: pipecat-trelis
+          - plugin: livekit
+            package: livekit-plugins-trelis
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Call the live API through ${{ matrix.package }}
+        env:
+          TRELIS_API_KEY: ${{ secrets.TRELIS_API_KEY }}
+          PACKAGE: ${{ github.event_name == 'schedule' && matrix.package || format('./plugins/{0}', matrix.package) }}
+        run: |
+          test -n "$TRELIS_API_KEY" || { echo "::error::The TRELIS_API_KEY secret is not set"; exit 1; }
+          uv run --no-project --python 3.12 --with "$PACKAGE" python live/check.py ${{ matrix.plugin }} | tee -a "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: live
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Live plugin check is failing
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open one issue while it fails, and close it when it passes
+        run: |
+          open=$(gh issue list --state open --label ops-queue --json number,title --jq '.[] | select(.title == env.TITLE) | .number' | head -1)
+          if [ "${{ needs.live.result }}" = success ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "Passing again: $RUN"
+          elif [ -z "$open" ]; then
+            gh label create ops-queue --force --description "Active factory work"
+            gh issue create --title "$TITLE" --label ops-queue --body "A published plugin and the live API disagree. The summary of this run names the failing calls: $RUN"
+          fi

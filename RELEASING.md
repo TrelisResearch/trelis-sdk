@@ -24,3 +24,9 @@ The core Python SDK package (`python/pyproject.toml`) publishes as `trelis` from
 
 - **Manual publish (recommended for initial rollout):** run the `Publish Packages` workflow via `workflow_dispatch` and choose `plugins_only` (publishes `livekit-plugins-trelis` and `pipecat-trelis`) or `all`.
 - **Tag-based publish:** once PyPI Trusted Publishers are configured, set repository variable `PYPI_PUBLISH_ENABLED=true` and push a `v*` tag (e.g. `v0.1.0`).
+
+## Live plugin check
+
+`live/check.py` makes real calls through a plugin and compares the result with the API. `.github/workflows/live.yml` runs it on every pull request, and every six hours on the newest PyPI releases of the plugin and its framework. A failure opens one `ops-queue` issue here, which closes itself once the check passes. A new model in `GET /v1/models` fails the check until it is added to `CHECKED` or `NOT_IN_PLUGINS`.
+
+It needs the repository secret `TRELIS_API_KEY`. Run it locally with `uv run --no-project --with ./plugins/pipecat-trelis python live/check.py pipecat`.
