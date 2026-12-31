@@ -4,6 +4,21 @@ Official client libraries and real-time voice-agent plugins for **[Trelis Speech
 
 > Get an instant no-card sandbox key (GitHub or Google sign-in) at **[console.trelis.com](https://console.trelis.com)**. Live pricing: [api.trelis.com/v1/pricing](https://api.trelis.com/v1/pricing) | Agent reference: [trelis.com/llms.txt](https://trelis.com/llms.txt).
 
+## Hosted API Pricing & Regional Dialects (Zero Data Retention)
+
+| Service | Model | Price | Key Capabilities |
+| --- | --- | ---: | --- |
+| [Single-Speaker Batch ASR](https://trelis.com/api/batch-transcription/) | `single-speaker-transcription` | `$0.02 / hr` | 46 languages (incl. Arabic dialects, pt-BR, Irish), OpenAI SDK drop-in (`18x` below Whisper API) |
+| [Hindi & Hinglish ASR (Tara)](https://trelis.com/tara/) | `tara` | `$0.02 / hr` | Devanagari Hindi + Latin English code-switching, Apache-2.0 weights (`10x` below ElevenLabs Scribe) |
+| [Multi-Speaker Batch ASR](https://trelis.com/api/multispeaker-transcription/) | `multispeaker-transcription` | `$0.04 / hr` | Up to 14 speakers, diarized transcripts + word timestamps, up to 4 hours |
+| [Streaming ASR (WebSocket)](https://trelis.com/api/streaming-asr/) | `streaming-transcription` | `$0.05 / hr` | 480 ms causal streaming, semantic turn detection (`285 ms` p50 eager), Hinglish, 1,000 keywords |
+| [Speaker Separation](https://trelis.com/api/speaker-separation/) | `speaker-separation` | `$0.06 / hr` | 1 to 14 speakers -> isolated 48 kHz 24-bit FLAC tracks, Apache-2.0 weights (`120x` below Voice Isolator) |
+| [Streaming TTS (17 Dialects)](https://trelis.com/api/streaming-tts/) | `streaming-text-to-speech` | `$0.25 / hr` | 6 languages & 17 regional dialects (`en-in`, `en-ie`, `fr-ca`, `de-ch`, `pt-br`, etc.), zero-shot cloning |
+| [Egyptian Arabic TTS](https://trelis.com/api/egyptian-arabic-tts/) | `tts-egyptian` | `$0.25 / hr` (`$0.12` batch) | 48 kHz Cairene Arabic (`139 ms` p50 WS TTFA), zero-shot cloning |
+| [Voice Agent (Speech-to-Speech)](https://trelis.com/api/voice-agent/) | `cascade` | `$0.90 / hr` (`$0.015/min`) | All-in speech, LLM, tools, barge-in, 6 languages, voice cloning |
+
+Localized references: [العربية](https://trelis.com/ar/) · [العربية (مصر)](https://trelis.com/ar-eg/) · [العربية (السعودية والخليج)](https://trelis.com/ar-sa/) · [Português (Brasil)](https://trelis.com/pt-br/)
+
 ## Packages
 
 | Package | Directory | Purpose |
