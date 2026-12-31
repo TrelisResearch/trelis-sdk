@@ -59,7 +59,7 @@ def build_prompt(instructions: str, history: list[str]) -> str:
 
 
 class RealtimeModel(llm.RealtimeModel):
-    """Trelis Voice Agent (cascaded) as one speech-to-speech realtime model (English-only preview).
+    """Trelis Voice Agent as one speech-to-speech realtime model (preview).
 
     Instructions, tools and any earlier conversation are read when the session starts and cannot change
     during the call. An agent handoff starts a new call that carries the conversation over.
@@ -74,18 +74,21 @@ class RealtimeModel(llm.RealtimeModel):
         greeting: str | None = None,
         turn_patience: Literal["eager", "balanced", "patient"] | None = None,
         max_hold_s: float | None = None,
+        extra: dict[str, Any] | None = None,
         api_key: str | None = None,
         base_url: str = "https://api.trelis.com",
     ) -> None:
         """Create the model.
 
         Args:
-            model: Cascaded voice agent model (defaults to ``"cascade"``).
+            model: Voice agent model (defaults to ``"cascade"``).
             language: Language the caller and the agent speak.
             voice: Voice preset. Defaults to the language's own voice.
             greeting: Words the agent speaks as soon as a new conversation starts.
             turn_patience: Optional turn-taking preset: ``"eager"``, ``"balanced"`` (default), or ``"patient"``.
             max_hold_s: Optional ceiling in seconds (0.5 to 120.0) on silent mid-thought holds. Defaults to no ceiling.
+            extra: Any other ``session.start`` option, sent as it is, such as
+                ``{"style_preset": "warm", "keywords": ["Trelis"]}``.
             api_key: Trelis API key. Defaults to the ``TRELIS_API_KEY`` environment variable.
             base_url: API root.
         """
@@ -106,6 +109,7 @@ class RealtimeModel(llm.RealtimeModel):
         self._greeting = greeting
         self._turn_patience = turn_patience
         self._max_hold_s = max_hold_s
+        self._extra = dict(extra or {})
         self._api_key = (api_key or os.environ.get("TRELIS_API_KEY", "")).strip()
         self._base_url = base_url.rstrip("/")
 
@@ -411,6 +415,7 @@ class RealtimeSession(llm.RealtimeSession[Any]):
             "max_hold_s": self._model._max_hold_s,
             # Keep playback_hold off: LiveKit interruptions discard buffered audio rather than pausing
             # and resuming it, and the server already pauses sending new chunks on speech.start.
+            **self._model._extra,
         }
         return {key: value for key, value in start.items() if value is not None and value != "" and value != []}
 

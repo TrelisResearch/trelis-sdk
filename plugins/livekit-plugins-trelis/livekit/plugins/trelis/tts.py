@@ -6,6 +6,7 @@ import os
 from typing import Any
 
 import httpx
+from livekit import rtc
 from livekit.agents import (
     DEFAULT_API_CONNECT_OPTIONS,
     APIConnectionError,
@@ -18,16 +19,7 @@ from livekit.agents import tts as lk_tts
 
 DEFAULT_MODEL = "multilingual-eu-tts"
 
-STREAMING_EN_TTS_MODELS = frozenset(
-    {
-        "streaming-text-to-speech-en",
-        "streaming-text-to-speech-1-en",
-        "streaming-tts-en",
-        "streaming-tts-1-en",
-        "tts-en",
-        "tts-en-1",
-    }
-)
+DEFAULT_SAMPLE_RATE = 24000
 
 _FORMAT_MIME_TYPES: dict[str, str] = {
     "pcm": "audio/pcm",
@@ -36,26 +28,13 @@ _FORMAT_MIME_TYPES: dict[str, str] = {
 }
 
 
-def default_sample_rate_for_model(model: str) -> int:
-    """Return the native mono output sample rate in Hz for a Trelis TTS model.
-
-    ``streaming-text-to-speech-en`` (and its aliases) streams at ``24000`` Hz;
-    ``tts`` (aliases ``tts-1``, ``multilingual-eu-tts``, ``text-to-speech``,
-    ``text-to-speech-1``) and ``tts-egyptian`` (aliases ``tts-egyptian-1``,
-    ``egyptian-arabic-tts``, ``text-to-speech-egyptian``) stream at ``48000`` Hz.
-    """
-    if model.strip().lower() in STREAMING_EN_TTS_MODELS:
-        return 24000
-    return 48000
-
-
 class TTS(lk_tts.TTS):
     """LiveKit Agents Text-to-Speech plugin for Trelis ``POST /v1/audio/speech``.
 
-    Supports ``streaming-text-to-speech-en`` (24 kHz English voices such as ``aoife``,
+    Supports ``streaming-text-to-speech-en`` (English voices such as ``aoife``,
     ``conor``, ``claire``, ``hannah``, ``oliver``, ``maya``, ``ethan``, and ``arjun``),
-    ``tts`` (48 kHz multilingual European, alias ``multilingual-eu-tts``), and
-    ``tts-egyptian`` (48 kHz Egyptian Arabic, alias ``egyptian-arabic-tts``).
+    ``tts`` (multilingual European, alias ``multilingual-eu-tts``), and
+    ``tts-egyptian`` (Egyptian Arabic, alias ``egyptian-arabic-tts``).
     """
 
     def __init__(
@@ -67,7 +46,8 @@ class TTS(lk_tts.TTS):
         voice: str = "default",
         response_format: str = "pcm",
         language: str | None = None,
-        sample_rate: int | None = None,
+        sample_rate: int = DEFAULT_SAMPLE_RATE,
+        extra: dict[str, Any] | None = None,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         """Create a Trelis TTS instance.
@@ -81,18 +61,13 @@ class TTS(lk_tts.TTS):
                 use ``"aoife"``, ``"maya"``, ``"ethan"``, or any voice from ``GET /v1/audio/voices``).
             response_format: Output audio format (``"pcm"``, ``"wav"``, or ``"mp3"``).
             language: Optional ISO-639-1 language hint for multilingual normalization.
-            sample_rate: Optional sample rate override in Hz. Defaults to ``24000`` for
-                ``streaming-text-to-speech-en`` and ``48000`` for ``tts`` and ``tts-egyptian``.
+            sample_rate: Output rate in Hz. Audio that the API sends at another rate is resampled.
+            extra: Any other option the API accepts, sent as it is.
             http_client: Optional externally managed ``httpx.AsyncClient``.
         """
-        resolved_sample_rate = (
-            sample_rate
-            if sample_rate is not None
-            else default_sample_rate_for_model(model)
-        )
         super().__init__(
             capabilities=lk_tts.TTSCapabilities(streaming=False),
-            sample_rate=resolved_sample_rate,
+            sample_rate=sample_rate,
             num_channels=1,
         )
         self.api_key = (api_key or os.environ.get("TRELIS_API_KEY", "")).strip()
@@ -101,6 +76,7 @@ class TTS(lk_tts.TTS):
         self.voice = voice
         self.response_format = response_format
         self.language = language
+        self.extra = dict(extra or {})
         self._http = http_client
         self._owned_http: httpx.AsyncClient | None = None
 
@@ -133,6 +109,7 @@ class TTS(lk_tts.TTS):
         }
         if self.language:
             body["language"] = self.language
+        body.update(self.extra)
         return body
 
     def _ensure_http_client(self) -> httpx.AsyncClient:
@@ -212,7 +189,7 @@ class ChunkedStream(lk_tts.ChunkedStream):
                     response.headers.get("X-Trelis-Request-Id") or utils.shortuuid()
                 )
                 header_sr = response.headers.get("X-Trelis-Sample-Rate")
-                sample_rate = (
+                source_rate = (
                     int(header_sr)
                     if header_sr and header_sr.isdigit() and int(header_sr) > 0
                     else self._trelis_tts.sample_rate
@@ -223,13 +200,32 @@ class ChunkedStream(lk_tts.ChunkedStream):
 
                 output_emitter.initialize(
                     request_id=request_id,
-                    sample_rate=sample_rate,
+                    sample_rate=self._trelis_tts.sample_rate,
                     num_channels=self._trelis_tts.num_channels,
                     mime_type=mime_type,
                 )
+                if (
+                    mime_type != "audio/pcm"
+                    or source_rate == self._trelis_tts.sample_rate
+                ):
+                    async for chunk in response.aiter_bytes():
+                        if chunk:
+                            output_emitter.push(chunk)
+                    return
+                resampler = rtc.AudioResampler(
+                    source_rate, self._trelis_tts.sample_rate
+                )
+                # Rechunk at 20 ms so that HTTP boundaries cannot split a sample.
+                pcm = utils.audio.AudioByteStream(source_rate, 1, source_rate // 50)
                 async for chunk in response.aiter_bytes():
-                    if chunk:
-                        output_emitter.push(chunk)
+                    for source in pcm.push(chunk):
+                        for frame in resampler.push(source):
+                            output_emitter.push(bytes(frame.data))
+                for source in pcm.flush():
+                    for frame in resampler.push(source):
+                        output_emitter.push(bytes(frame.data))
+                for frame in resampler.flush():
+                    output_emitter.push(bytes(frame.data))
         except httpx.TimeoutException as exc:
             raise APITimeoutError("Trelis TTS request timed out") from exc
         except httpx.HTTPError as exc:

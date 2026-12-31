@@ -2,6 +2,16 @@
 
 All notable changes to `pipecat-trelis` are documented in this file.
 
+## 0.4.0 - 2026-12-31
+
+### Added
+
+- `extra` on all three services passes any other API option through, so that new ones need no plugin release.
+
+### Removed
+
+- `default_sample_rate_for_model` and `TrelisTTSService.native_sample_rate`. They guessed wrongly for `tts`, which now sends 24 kHz. The API announces the rate with each response.
+
 ## 0.3.0 - 2026-12-31
 
 ### Fixed

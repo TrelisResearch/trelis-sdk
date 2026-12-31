@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
@@ -20,7 +21,6 @@ from livekit.plugins.trelis import (
     SpeechEventType,
     __version__,
     create_llm,
-    default_sample_rate_for_model,
 )
 from livekit.plugins.trelis.stt import map_trelis_asr_event
 
@@ -72,10 +72,11 @@ def test_stt_inheritance_url_and_event_mapping():
         language="en",
         turn_detection="auto",
         script="hinglish",
-        keywords=["Trelis", "LiveKit"],
+        keywords=["Trelis", "Smith, Jones"],
+        extra={"silence_backstop_s": 5},
     )
     assert isinstance(stt, lk_stt.STT)
-    assert stt.model == "streaming-transcription-1"
+    assert stt.model == "streaming-transcription"
     assert stt.provider == "trelis"
     assert stt.capabilities.streaming is True
     assert stt.capabilities.interim_results is True
@@ -85,10 +86,12 @@ def test_stt_inheritance_url_and_event_mapping():
 
     url = stt.build_ws_url()
     assert url.startswith("wss://api.trelis.com/v1/audio/transcriptions/stream?")
-    assert "model=streaming-transcription-1" in url
+    assert "model=streaming-transcription&" in url
     assert "language=en" in url
     assert "script=hinglish" in url
-    assert "keywords=Trelis%2CLiveKit" in url
+    query = parse_qs(urlsplit(url).query)
+    assert json.loads(query["keywords"][0]) == ["Trelis", "Smith, Jones"]
+    assert query["silence_backstop_s"] == ["5"]
 
     ms_stt = STT(
         api_key="tk_live_test",
@@ -99,6 +102,7 @@ def test_stt_inheritance_url_and_event_mapping():
     ms_url = ms_stt.build_ws_url()
     assert "model=streaming-multispeaker-transcription-1" in ms_url
     assert "mode=clean" in ms_url
+    assert "include_fillers" not in ms_url  # The API refuses the two together when they disagree.
 
     manual_stt = STT(api_key="tk_live_test", turn_detection="manual")
     assert manual_stt.capabilities.manual_flush is True
@@ -235,32 +239,8 @@ async def test_stt_sync_recognize_and_legacy_stream_pcm16():
     await http.aclose()
 
 
-def test_tts_model_aware_sample_rates_and_request_body():
-    assert __version__ == "0.2.1"
-
-    for model_24k in (
-        "streaming-text-to-speech-en",
-        "streaming-text-to-speech-1-en",
-        "streaming-tts-en",
-        "streaming-tts-1-en",
-        "tts-en",
-        "tts-en-1",
-    ):
-        assert default_sample_rate_for_model(model_24k) == 24000
-
-    for model_48k in (
-        "tts",
-        "tts-1",
-        "multilingual-eu-tts",
-        "text-to-speech",
-        "text-to-speech-1",
-        "tts-egyptian",
-        "tts-egyptian-1",
-        "egyptian-arabic-tts",
-        "text-to-speech-egyptian",
-        "text-to-speech-egyptian-1",
-    ):
-        assert default_sample_rate_for_model(model_48k) == 48000
+def test_tts_settings_and_request_body():
+    assert __version__ == "0.3.0"
 
     tts_en = TTS(
         api_key="tk_live_test", model="streaming-text-to-speech-en", voice="aoife"
@@ -272,7 +252,7 @@ def test_tts_model_aware_sample_rates_and_request_body():
     assert tts_en.provider == "trelis"
 
     tts_eu = TTS(api_key="tk_live_test", model="multilingual-eu-tts", language="fr")
-    assert tts_eu.sample_rate == 48000
+    assert tts_eu.sample_rate == 24000
     assert tts_eu.build_request_body("Bonjour!") == {
         "model": "multilingual-eu-tts",
         "voice": "default",
@@ -283,9 +263,28 @@ def test_tts_model_aware_sample_rates_and_request_body():
     }
 
     tts_override = TTS(
-        api_key="tk_live_test", model="multilingual-eu-tts", sample_rate=24000
+        api_key="tk_live_test", model="multilingual-eu-tts", sample_rate=48000, extra={"speed": 1.1}
     )
-    assert tts_override.sample_rate == 24000
+    assert tts_override.sample_rate == 48000
+    assert tts_override.build_request_body("Hi")["speed"] == 1.1
+
+
+@pytest.mark.parametrize("output_rate", [24000, 48000])
+async def test_tts_sends_the_rate_it_announces(output_rate: int):
+    """The API may change a model's rate. One second must stay one second."""
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, content=bytes(48000 * 2), headers={"X-Trelis-Sample-Rate": "48000"}
+        )
+
+    http = httpx.AsyncClient(
+        base_url="https://api.trelis.com", transport=httpx.MockTransport(handler)
+    )
+    tts = TTS(api_key="tk_live_test", model="tts", sample_rate=output_rate, http_client=http)
+    frames = [ev.frame async for ev in tts.synthesize("Hello")]
+    assert {frame.sample_rate for frame in frames} == {output_rate}
+    assert sum(frame.duration for frame in frames) == pytest.approx(1.0, abs=0.02)
 
 
 async def test_tts_chunked_stream_and_llm_config():

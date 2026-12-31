@@ -2,6 +2,28 @@
 
 All notable changes to `livekit-plugins-trelis` are documented in this file.
 
+## 0.3.0 - 2026-12-31
+
+### Fixed
+
+- Multi-speaker STT with `mode="clean"` was refused, because it contradicted the default `include_fillers`. `mode` now replaces it.
+- Multi-speaker STT waits up to 120 seconds to connect, because its server starts on demand.
+- `TTS` now sends audio at the rate it announces. It announced 48 kHz for models that send 24 kHz.
+- Keywords may contain commas.
+
+### Added
+
+- `extra` on `STT`, `TTS` and `RealtimeModel` passes any other API option through, so that new ones need no plugin release.
+
+### Changed
+
+- The default STT model is now `streaming-transcription`, which always points to the latest version.
+- `TTS` outputs 24 kHz unless `sample_rate` is set, and resamples when the API sends another rate.
+
+### Removed
+
+- `default_sample_rate_for_model`. The API announces the rate with each response.
+
 ## 0.2.1 - 2026-12-29
 
 ### Fixed

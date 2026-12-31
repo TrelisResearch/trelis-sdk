@@ -76,9 +76,9 @@ worker = PipelineWorker(
 
 - **Streaming STT (`TrelisSTTService`, GA):** `streaming-transcription` (480 ms causal streaming with native turn detection) and `streaming-multispeaker-transcription` (live speaker-attributed transcription, with the speaker label in each frame's `user_id`). Pass `keywords=[...]` to help it recognize names and jargon.
 - **Streaming TTS (`TrelisTTSService`, GA):**
-  - `streaming-text-to-speech-en` (aliases `streaming-tts-en`, `tts-en`, `tts-en-1`): `24000` Hz mono PCM16, English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
-  - `tts` (aliases `multilingual-eu-tts`, `text-to-speech`, `text-to-speech-1`): `48000` Hz mono PCM16 across European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).
-  - `tts-egyptian` (aliases `egyptian-arabic-tts`, `text-to-speech-egyptian`): `48000` Hz mono PCM16 for Egyptian Arabic.
+  - `streaming-text-to-speech-en` (aliases `streaming-tts-en`, `tts-en`, `tts-en-1`): English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
+  - `tts` (aliases `multilingual-eu-tts`, `text-to-speech`, `text-to-speech-1`): European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).
+  - `tts-egyptian` (aliases `egyptian-arabic-tts`, `text-to-speech-egyptian`): Egyptian Arabic.
 - **Conversational LLM (`create_llm_service()`, GA):** `gemma-4-e4b-conversational` via `https://api.trelis.com/v1`.
 - **Voice Agent (`TrelisRealtimeLLMService`, preview):** `cascade` (eight languages).
 
@@ -155,6 +155,7 @@ Set these in `TrelisRealtimeLLMService.Settings`:
 - `voice`: a voice from `GET https://api.trelis.com/v1/audio/voices?model=cascade`. The default is the language's first voice.
 - `style_preset`: `"conversational"` (default), `"concise"`, `"formal"` or `"warm"`.
 - `keywords`: names and jargon to recognize.
+- Anything else the API accepts goes in `extra={...}`, which the STT and TTS services take too.
 - `turn_patience`: `"eager"`, `"balanced"` or `"patient"`, for how long to wait when the caller pauses. `max_hold_s` caps that wait.
 
 ### Limits

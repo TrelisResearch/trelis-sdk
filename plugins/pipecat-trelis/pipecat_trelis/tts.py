@@ -24,21 +24,7 @@ from pipecat.utils.tracing.service_decorators import traced_tts
 DEFAULT_MODEL = "multilingual-eu-tts"
 DEFAULT_VOICE = "default"
 
-# Prefixes, so that a new version such as ``streaming-text-to-speech-3`` needs no plugin release.
-STREAMING_TTS_PREFIXES = ("streaming-text-to-speech", "streaming-tts", "tts-en")
-
-
-def default_sample_rate_for_model(model: str) -> int:
-    """Return the native mono PCM16 sample rate in Hz for a Trelis TTS model.
-
-    ``streaming-text-to-speech-en`` (and aliases) outputs ``24000`` Hz;
-    ``tts`` (aliases ``tts-1``, ``multilingual-eu-tts``, ``text-to-speech``,
-    ``text-to-speech-1``) and ``tts-egyptian`` (aliases ``tts-egyptian-1``,
-    ``egyptian-arabic-tts``, ``text-to-speech-egyptian``) output ``48000`` Hz.
-    """
-    if model.strip().lower().startswith(STREAMING_TTS_PREFIXES):
-        return 24000
-    return 48000
+_FALLBACK_SAMPLE_RATE = 24000  # The API announces the rate with each response.
 
 
 @dataclass
@@ -51,10 +37,10 @@ class TrelisTTSSettings(TTSSettings):
 class TrelisTTSService(TTSService):
     """Pipecat Streaming Text-to-Speech service backed by Trelis ``POST /v1/audio/speech``.
 
-    Supports ``streaming-text-to-speech-en`` (24 kHz English voices such as ``aoife``,
+    Supports ``streaming-text-to-speech-en`` (English voices such as ``aoife``,
     ``conor``, ``claire``, ``hannah``, ``oliver``, ``maya``, ``ethan``, and ``arjun``),
-    ``tts`` (48 kHz multilingual European, alias ``multilingual-eu-tts``), and
-    ``tts-egyptian`` (48 kHz Egyptian Arabic, alias ``egyptian-arabic-tts``).
+    ``tts`` (multilingual European, alias ``multilingual-eu-tts``), and
+    ``tts-egyptian`` (Egyptian Arabic, alias ``egyptian-arabic-tts``).
     """
 
     Settings = TrelisTTSSettings
@@ -70,6 +56,7 @@ class TrelisTTSService(TTSService):
         language: Language | str | None = None,
         response_format: str | None = None,
         sample_rate: int | None = None,
+        extra: dict[str, Any] | None = None,
         http_client: httpx.AsyncClient | None = None,
         settings: TrelisTTSSettings | None = None,
         **kwargs: Any,
@@ -86,6 +73,7 @@ class TrelisTTSService(TTSService):
             response_format: Output audio format sent to ``POST /v1/audio/speech`` (default ``"pcm"``).
             sample_rate: Optional pipeline output sample rate in Hz. If ``None``, Pipecat uses the
                 pipeline output sample rate and resamples from the model's native rate automatically.
+            extra: Any other option the API accepts, sent as it is.
             http_client: Optional externally managed ``httpx.AsyncClient`` (useful for testing).
             settings: Runtime-updatable :class:`TrelisTTSSettings`. Values here take precedence over
                 direct constructor parameters.
@@ -124,6 +112,7 @@ class TrelisTTSService(TTSService):
 
         self.api_key = (api_key or os.environ.get("TRELIS_API_KEY", "")).strip()
         self.base_url = base_url.rstrip("/")
+        self._extra = dict(extra or {})
         self._http = http_client
         self._owned_http: httpx.AsyncClient | None = None
 
@@ -150,11 +139,6 @@ class TrelisTTSService(TTSService):
         """Configured audio response format (default ``"pcm"``)."""
         return str(self._settings.response_format or "pcm")
 
-    @property
-    def native_sample_rate(self) -> int:
-        """Native output sample rate in Hz for the currently configured model."""
-        return default_sample_rate_for_model(self.model)
-
     def can_generate_metrics(self) -> bool:
         """Enable TTFB and TTS character usage metrics."""
         return True
@@ -174,6 +158,7 @@ class TrelisTTSService(TTSService):
         }
         if self.language:
             body["language"] = self.language
+        body.update(self._extra)
         return body
 
     def _ensure_http_client(self) -> httpx.AsyncClient:
@@ -249,7 +234,7 @@ class TrelisTTSService(TTSService):
                 source_sample_rate = (
                     int(header_sr)
                     if header_sr and header_sr.isdigit() and int(header_sr) > 0
-                    else self.native_sample_rate
+                    else _FALLBACK_SAMPLE_RATE
                 )
 
                 chunk_size = max(2, self.chunk_size) if self.chunk_size > 0 else 4096
