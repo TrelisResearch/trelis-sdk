@@ -2,6 +2,12 @@
 
 All notable changes to `pipecat-trelis` are documented in this file.
 
+## 0.4.1 - 2027-01-01
+
+### Changed
+
+- Updated README and `TrelisSTTSettings` docstrings for Streaming Transcription 2.5 (`streaming-transcription` / `streaming-transcription-2.5`, `turn_detection` `"advisory"`, up to 1,000 `keywords`, and `$0.08/hr` all-in pricing), removing legacy internal chunk-size terminology.
+
 ## 0.4.0 - 2026-12-31
 
 ### Added

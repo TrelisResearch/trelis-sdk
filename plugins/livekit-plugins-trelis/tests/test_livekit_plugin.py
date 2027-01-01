@@ -244,7 +244,7 @@ async def test_stt_sync_recognize_and_legacy_stream_pcm16():
 
 
 def test_tts_settings_and_request_body():
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
 
     tts_en = TTS(
         api_key="tk_live_test", model="streaming-text-to-speech-en", voice="aoife"
