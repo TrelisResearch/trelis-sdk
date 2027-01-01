@@ -180,18 +180,19 @@ jobs:
     if: >-
       (github.ref_type == 'tag' && vars.NPM_PUBLISH_ENABLED == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_npm == true)
+    permissions:
+      contents: read
+      id-token: write # npm Trusted Publishing: no token is stored.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24" # Trusted Publishing needs npm 11.5.1 or later.
           registry-url: "https://registry.npmjs.org"
       - name: Build & publish @trelis/sdk to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           cd typescript
-          npm install
+          npm ci
           npm test
           npm publish --access public
 
