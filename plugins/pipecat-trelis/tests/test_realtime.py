@@ -441,13 +441,14 @@ async def test_call_options_are_sent(server: FakeServer):
     settings = realtime.TrelisRealtimeLLMSettings(
         language="fr", turn_patience="patient", max_hold_s=15.0, style_preset="warm", keywords=["Trelis"]
     )
-    async with running(server, settings=settings) as call:
+    async with running(server, settings=settings, extra={"backchannels": True}) as call:
         await until(lambda: server.socket)
         await call.end()
     start = server.received("session.start")[0]
     assert start["turn_patience"] == "patient"
     assert start["max_hold_s"] == 15.0
     assert start["style_preset"] == "warm"
+    assert start["backchannels"] is True
     assert start["keywords"] == ["Trelis"]
     assert "language=fr" in server.path
 

@@ -113,6 +113,7 @@ class TrelisSTTService(WebsocketSTTService):
         keywords: list[str] | None = None,
         sample_rate: int | None = None,
         encoding: str = "pcm_s16le",
+        extra: dict[str, Any] | None = None,
         extra_headers: dict[str, str] | None = None,
         settings: TrelisSTTSettings | None = None,
         ttfs_p99_latency: float | None = _DEFAULT_TTFS_P99,
@@ -159,6 +160,7 @@ class TrelisSTTService(WebsocketSTTService):
         self.api_key = (api_key or os.environ.get("TRELIS_API_KEY", "")).strip()
         self.base_url = base_url.rstrip("/")
         self._encoding = encoding
+        self._extra = dict(extra or {})  # Any other streaming option the API accepts, sent as it is.
         self._extra_headers = dict(extra_headers) if extra_headers else {}
         self._receive_task = None
 
@@ -208,6 +210,7 @@ class TrelisSTTService(WebsocketSTTService):
             params["script"] = self.script
         if self._settings.keywords:
             params["keywords"] = json.dumps(self._settings.keywords, ensure_ascii=False)
+        params.update(self._extra)
         return f"{ws_base}/v1/audio/transcriptions/stream?{urlencode(params)}"
 
     async def setup(self, setup: FrameProcessorSetup) -> None:

@@ -15,7 +15,6 @@ from pipecat_trelis.stt import (
 from pipecat_trelis.tts import (
     TrelisTTSService,
     TrelisTTSSettings,
-    default_sample_rate_for_model,
 )
 
 __all__ = [
@@ -29,6 +28,5 @@ __all__ = [
     "TrelisTTSSettings",
     "TrelisVoiceAgentError",
     "create_llm_service",
-    "default_sample_rate_for_model",
     "map_ws_event_to_frame",
 ]

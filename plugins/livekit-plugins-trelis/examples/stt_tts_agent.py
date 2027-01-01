@@ -32,7 +32,7 @@ async def entrypoint(ctx: JobContext) -> None:
     """Attach a Trelis STT + LLM + TTS session to an incoming LiveKit room."""
     session = AgentSession(
         stt=trelis.STT(
-            model="streaming-transcription-1",
+            model="streaming-transcription",
             language="en",
             turn_detection="auto",
             include_fillers=False,

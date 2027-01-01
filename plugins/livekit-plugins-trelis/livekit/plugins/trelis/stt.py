@@ -30,14 +30,9 @@ from livekit.agents.utils import AudioBuffer, is_given
 from websockets.asyncio.client import connect as ws_connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
-DEFAULT_MODEL = "streaming-transcription-1"
-MULTISPEAKER_STREAMING_MODELS = frozenset(
-    {
-        "streaming-multispeaker-transcription",
-        "streaming-multispeaker-transcription-1",
-        "streaming-multispeaker",
-    }
-)
+DEFAULT_MODEL = "streaming-transcription"
+MULTISPEAKER_PREFIX = "streaming-multispeaker"
+MULTISPEAKER_OPEN_TIMEOUT_S = 120.0  # Its server starts on demand.
 
 
 class SpeechEventType(str, Enum):
@@ -128,8 +123,8 @@ class STT(lk_stt.STT):
     """LiveKit Agents Streaming Speech-to-Text plugin for Trelis.
 
     Supports always-warm causal streaming transcription with native turn detection
-    (``streaming-transcription-1``), live speaker-attributed multi-speaker transcription
-    (``streaming-multispeaker-transcription-1``), and synchronous audio recognition via
+    (``streaming-transcription``), live speaker-attributed multi-speaker transcription
+    (``streaming-multispeaker-transcription``), and synchronous audio recognition via
     ``POST /v1/audio/transcriptions``.
     """
 
@@ -146,6 +141,7 @@ class STT(lk_stt.STT):
         script: str | None = None,
         keywords: list[str] | None = None,
         mode: str | None = None,
+        extra: dict[str, Any] | None = None,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         """Create a Trelis STT instance.
@@ -153,18 +149,20 @@ class STT(lk_stt.STT):
         Args:
             api_key: Trelis API key. Defaults to the ``TRELIS_API_KEY`` environment variable.
             base_url: Trelis API root URL.
-            model: Streaming ASR model identifier (``streaming-transcription-1`` or
-                ``streaming-multispeaker-transcription-1``).
+            model: Streaming ASR model identifier (``streaming-transcription`` or
+                ``streaming-multispeaker-transcription``).
             language: Optional ISO-639-1 language hint (for example ``"en"`` or ``"ga"``).
             turn_detection: Turn boundary policy for single-speaker streaming (``"auto"`` or ``"manual"``).
             include_fillers: Whether to retain verbal fillers such as ``"um"`` and ``"uh"``.
             sample_rate: Input PCM16 mono sample rate in Hz (default ``16000``).
             script: Optional output script preference when supported by the selected language.
             keywords: Optional list of domain terms to bias recognition when provided.
-            mode: Optional multi-speaker decoding mode (``"verbatim"`` or ``"clean"``).
+            mode: Optional multi-speaker decoding mode (``"verbatim"`` or ``"clean"``). It replaces
+                ``include_fillers``.
+            extra: Any other streaming option the API accepts, sent as it is.
             http_client: Optional externally managed ``httpx.AsyncClient`` for ``recognize()``.
         """
-        is_multispeaker = model.strip().lower() in MULTISPEAKER_STREAMING_MODELS
+        is_multispeaker = model.strip().lower().startswith(MULTISPEAKER_PREFIX)
         super().__init__(
             capabilities=lk_stt.STTCapabilities(
                 streaming=True,
@@ -184,6 +182,7 @@ class STT(lk_stt.STT):
         self.script = script
         self.keywords = list(keywords) if keywords else None
         self.mode = mode
+        self.extra = dict(extra or {})
         self._http = http_client
         self._owned_http: httpx.AsyncClient | None = None
 
@@ -198,7 +197,7 @@ class STT(lk_stt.STT):
         return "trelis"
 
     def _is_multispeaker(self) -> bool:
-        return self._model.strip().lower() in MULTISPEAKER_STREAMING_MODELS
+        return self._model.strip().lower().startswith(MULTISPEAKER_PREFIX)
 
     def build_ws_url(self, *, language: str | None = None) -> str:
         """Build the authenticated WebSocket URL for ``WS /v1/audio/transcriptions/stream``.
@@ -214,14 +213,14 @@ class STT(lk_stt.STT):
         )
         params: dict[str, Any] = {
             "model": self._model,
-            "include_fillers": "true" if self.include_fillers else "false",
             "encoding": "pcm_s16le",
             "sample_rate": self.sample_rate,
         }
-        if self._is_multispeaker():
-            if self.mode:
-                params["mode"] = self.mode
+        if self._is_multispeaker() and self.mode:
+            params["mode"] = self.mode  # The API refuses a mode that disagrees with include_fillers.
         else:
+            params["include_fillers"] = "true" if self.include_fillers else "false"
+        if not self._is_multispeaker():
             params["turn_detection"] = self.turn_detection
 
         resolved_lang = language if language is not None else self.language
@@ -236,7 +235,8 @@ class STT(lk_stt.STT):
         if self.keywords:
             cleaned = [kw.strip() for kw in self.keywords if kw and kw.strip()]
             if cleaned:
-                params["keywords"] = ",".join(cleaned)
+                params["keywords"] = json.dumps(cleaned, ensure_ascii=False)
+        params.update(self.extra)
         return f"{ws_base}/v1/audio/transcriptions/stream?{urlencode(params)}"
 
     def _ensure_http_client(self) -> httpx.AsyncClient:
@@ -267,7 +267,7 @@ class STT(lk_stt.STT):
 
         resolved_lang = language if is_given(language) else self.language
         sync_model = (
-            "multispeaker-transcription-1" if self._is_multispeaker() else self._model
+            "multispeaker-transcription" if self._is_multispeaker() else self._model
         )
         form_data: dict[str, str] = {
             "model": sync_model,
@@ -397,9 +397,10 @@ class RecognizeStream(lk_stt.RecognizeStream):
         url = self._trelis_stt.build_ws_url(language=self._language)
         headers = {"Authorization": f"Bearer {self._trelis_stt.api_key}"}
         try:
-            ws = await self._trelis_stt._connect_ws(
-                url, headers, timeout=self._conn_options.timeout
-            )
+            timeout = self._conn_options.timeout
+            if self._trelis_stt._is_multispeaker():
+                timeout = max(timeout, MULTISPEAKER_OPEN_TIMEOUT_S)
+            ws = await self._trelis_stt._connect_ws(url, headers, timeout=timeout)
         except InvalidStatus as exc:
             status_code = exc.response.status_code
             raise APIStatusError(
@@ -581,7 +582,7 @@ class RecognizeStream(lk_stt.RecognizeStream):
                                     request_id=request_id,
                                 )
                             )
-                        raw_duration = event.get("audio_s")
+                        raw_duration = event.get("audio_seconds", event.get("audio_s"))
                         audio_duration = (
                             float(raw_duration)
                             if isinstance(raw_duration, (int, float))
