@@ -11,7 +11,7 @@ Official client libraries and real-time voice-agent plugins for **[Trelis Speech
 | [Single-Speaker Batch ASR](https://trelis.com/api/batch-transcription/) | `single-speaker-transcription` | `$0.02 / hr` | 46 languages (incl. Arabic dialects, pt-BR, Irish), OpenAI SDK drop-in (`18x` below Whisper API) |
 | [Hindi & Hinglish ASR (Tara)](https://trelis.com/tara/) | `tara` | `$0.02 / hr` | Devanagari Hindi + Latin English code-switching, Apache-2.0 weights (`10x` below ElevenLabs Scribe) |
 | [Multi-Speaker Batch ASR](https://trelis.com/api/multispeaker-transcription/) | `multispeaker-transcription` | `$0.04 / hr` | Up to 14 speakers, diarized transcripts + word timestamps, up to 4 hours |
-| [Streaming ASR (WebSocket)](https://trelis.com/api/streaming-asr/) | `streaming-transcription` | `$0.05 / hr` | 480 ms causal streaming, semantic turn detection (`285 ms` p50 eager), Hinglish, 1,000 keywords |
+| [Streaming Transcription](https://trelis.com/api/streaming-asr/) | `streaming-transcription` | `$0.08 / hr` | All-in (pinned `streaming-transcription-2.5`): 20 warm languages, built-in turn-end detection, up to 1,000 keywords, verbatim/clean filler control, EU/US Zero Data Retention |
 | [Speaker Separation](https://trelis.com/api/speaker-separation/) | `speaker-separation` | `$0.06 / hr` | 1 to 14 speakers -> isolated 48 kHz 24-bit FLAC tracks, Apache-2.0 weights (`120x` below Voice Isolator) |
 | [Streaming TTS (17 Dialects)](https://trelis.com/api/streaming-tts/) | `streaming-text-to-speech` | `$0.25 / hr` | 6 languages & 17 regional dialects (`en-in`, `en-ie`, `fr-ca`, `de-ch`, `pt-br`, etc.), zero-shot cloning |
 | [Egyptian Arabic TTS](https://trelis.com/api/egyptian-arabic-tts/) | `tts-egyptian` | `$0.25 / hr` (`$0.12` batch) | 48 kHz Cairene Arabic (`139 ms` p50 WS TTFA), zero-shot cloning |
@@ -25,8 +25,9 @@ Localized references: [العربية](https://trelis.com/ar/) · [العربي�
 | --- | --- | --- |
 | **`trelis`** | [`python/`](./python) | Sync & async Python SDK (voice agent, batch & streaming ASR, live diarization, 48 kHz speaker separation, Tara Hindi/Hinglish, WebSockets, webhooks) |
 | **`@trelis/sdk`** | [`typescript/`](./typescript) | Zero-dependency TypeScript / ESM SDK for Node 18+ and browsers |
-| **`livekit-plugins-trelis`** | [`plugins/livekit-plugins-trelis/`](./plugins/livekit-plugins-trelis) | LiveKit Agents `STT` (480 ms causal streaming ASR + turn detection), `TTS`, `create_llm()`, and the voice agent as a `RealtimeModel` (preview) <a id="voice-agent-plugins"></a> |
+| **`livekit-plugins-trelis`** | [`plugins/livekit-plugins-trelis/`](./plugins/livekit-plugins-trelis) | LiveKit Agents `STT` (streaming transcription + built-in turn-end detection), `TTS`, `create_llm()`, and the voice agent as a `RealtimeModel` (preview) <a id="voice-agent-plugins"></a> |
 | **`pipecat-trelis`** | [`plugins/pipecat-trelis/`](./plugins/pipecat-trelis) | Pipecat `TrelisSTTService`, `TrelisTTSService`, `create_llm_service()`, and the voice agent as `TrelisRealtimeLLMService` (preview) |
+| **`trelis-mcp`** | [`mcp/`](./mcp) | Stdio MCP server for batch/multi-speaker transcription, speaker separation, live pricing, models, and account balance |
 
 ---
 
@@ -81,7 +82,8 @@ from trelis import AsyncTrelisClient
 
 async def main():
     client = AsyncTrelisClient()
-    async with client.realtime.streaming_asr(language="en") as stream:
+    # Defaults to model="streaming-transcription" (pinned: streaming-transcription-2.5)
+    async with client.realtime.streaming_asr(language="en", keywords=["Trelis"]) as stream:
         with open("utterance_16k.pcm", "rb") as f:
             while chunk := f.read(3200):
                 await stream.send_audio(chunk)

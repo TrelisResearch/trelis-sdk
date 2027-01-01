@@ -122,10 +122,10 @@ def _extract_speaker_id(event: dict[str, Any]) -> str | None:
 class STT(lk_stt.STT):
     """LiveKit Agents Streaming Speech-to-Text plugin for Trelis.
 
-    Supports always-warm causal streaming transcription with native turn detection
-    (``streaming-transcription``), live speaker-attributed multi-speaker transcription
-    (``streaming-multispeaker-transcription``), and synchronous audio recognition via
-    ``POST /v1/audio/transcriptions``.
+    Supports always-warm streaming transcription with built-in turn-end detection
+    (``streaming-transcription``, pinned ``streaming-transcription-2.5``), live speaker-attributed
+    multi-speaker transcription (``streaming-multispeaker-transcription``), and synchronous audio
+    recognition via ``POST /v1/audio/transcriptions``.
     """
 
     def __init__(
@@ -149,14 +149,16 @@ class STT(lk_stt.STT):
         Args:
             api_key: Trelis API key. Defaults to the ``TRELIS_API_KEY`` environment variable.
             base_url: Trelis API root URL.
-            model: Streaming ASR model identifier (``streaming-transcription`` or
-                ``streaming-multispeaker-transcription``).
+            model: Streaming ASR model identifier (``streaming-transcription``, pinned
+                ``streaming-transcription-2.5``, or ``streaming-multispeaker-transcription``).
             language: Optional ISO-639-1 language hint (for example ``"en"`` or ``"ga"``).
-            turn_detection: Turn boundary policy for single-speaker streaming (``"auto"`` or ``"manual"``).
-            include_fillers: Whether to retain verbal fillers such as ``"um"`` and ``"uh"``.
+            turn_detection: Turn boundary policy for single-speaker streaming (``"auto"``,
+                ``"advisory"``, or ``"manual"``).
+            include_fillers: Retain verbal fillers such as ``"um"`` and ``"uh"`` when ``True``
+                (verbatim); strip them when ``False`` (clean).
             sample_rate: Input PCM16 mono sample rate in Hz (default ``16000``).
             script: Optional output script preference when supported by the selected language.
-            keywords: Optional list of domain terms to bias recognition when provided.
+            keywords: Optional list of up to 1,000 domain terms to bias recognition.
             mode: Optional multi-speaker decoding mode (``"verbatim"`` or ``"clean"``). It replaces
                 ``include_fillers``.
             extra: Any other streaming option the API accepts, sent as it is.

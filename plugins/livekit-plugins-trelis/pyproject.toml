@@ -1,7 +1,7 @@
 [project]
 name = "livekit-plugins-trelis"
 version = "0.3.0"
-description = "LiveKit Agents plugin for Trelis Streaming ASR (480 ms causal with turn detection), TTS, and conversational LLM."
+description = "LiveKit Agents plugin for Trelis Streaming Transcription (with built-in turn-end detection), TTS, and conversational LLM."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

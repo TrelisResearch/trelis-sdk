@@ -116,7 +116,7 @@ def test_stt_ws_url_settings_and_frame_mapping():
         api_key="tk_live_test",
         sample_rate=16000,
         settings=TrelisSTTSettings(
-            model="streaming-transcription-1",
+            model="streaming-transcription-2.5",
             language=Language.EN,
             turn_detection="manual",
             include_fillers=False,
@@ -124,9 +124,13 @@ def test_stt_ws_url_settings_and_frame_mapping():
         ),
     )
     settings_url = svc_settings.build_ws_url()
+    assert "model=streaming-transcription-2.5&" in settings_url
     assert "turn_detection=manual" in settings_url
     assert "include_fillers=false" in settings_url
     assert "script=hinglish" in settings_url
+
+    svc_legacy = TrelisSTTService(api_key="tk_live_test", model="streaming-transcription-1")
+    assert "model=streaming-transcription-1&" in svc_legacy.build_ws_url()
 
     interim = map_ws_event_to_frame({"type": "turn.eager_end", "text": "hello there"})
     assert isinstance(interim, InterimTranscriptionFrame)

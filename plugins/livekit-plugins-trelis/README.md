@@ -26,12 +26,13 @@ pip install livekit-plugins-openai
 ```python
 from livekit.plugins import trelis
 
-# Single-speaker 480 ms causal streaming ASR with native turn detection
+# Streaming transcription (model="streaming-transcription", pinned streaming-transcription-2.5)
 stt = trelis.STT(
     model="streaming-transcription",
     language="en",
     turn_detection="auto",
     include_fillers=False,
+    keywords=["Trelis"],
 )
 
 # Multi-speaker diarized streaming ASR
@@ -43,10 +44,10 @@ multispeaker_stt = trelis.STT(
 
 ### Features
 
-- Always-warm 480 ms causal streaming across 20 core languages (46 hosted including Irish `ga`) via `streaming-transcription`.
+- `streaming-transcription` (pinned `streaming-transcription-2.5`, `$0.08/hr` all-in): always-warm streaming across 20 warm languages (46 hosted including Irish `ga`), built-in turn-end detection (`turn_detection`: `"auto"`, `"advisory"`, or `"manual"`), up to 1,000 `keywords`, and verbatim/clean filler control (`include_fillers`).
 - Native turn-lifecycle mapping (`turn.start` to `START_OF_SPEECH`, `turn.update` to `INTERIM_TRANSCRIPT`, `turn.eager_end` to `PREFLIGHT_TRANSCRIPT`, `turn.end` to `FINAL_TRANSCRIPT` + `END_OF_SPEECH`).
 - Live multi-speaker diarization with `streaming-multispeaker-transcription`.
-- Strict Zero Data Retention (synchronous and streaming traffic runs in memory with zero training).
+- EU/US Zero Data Retention (synchronous and streaming traffic runs in memory with zero training).
 
 `STT`, `TTS` and `RealtimeModel` all take `extra={...}` for any other option the API accepts, for example `RealtimeModel(extra={"style_preset": "warm", "keywords": ["Trelis"]})`.
 
