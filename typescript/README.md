@@ -14,7 +14,8 @@ npm install @trelis/sdk
 
 - **Single-speaker batch transcription** (`single-speaker-transcription`): 46 languages, sync or async up to 4 hours, JSON/SRT/VTT.
 - **Multi-speaker batch transcription** (`multispeaker-transcription`): speaker-labelled transcripts with word timestamps, up to 14 speakers.
-- **Streaming transcription & live diarization** (`streaming-transcription`, `streaming-multispeaker-transcription`): always-warm 480 ms causal WebSocket transcription with turn detection and live speaker attribution.
+- **Streaming transcription** (`streaming-transcription`, pinned `streaming-transcription-2.5`, `$0.08/hr` all-in): always-warm WebSocket transcription across 20 warm languages (46 hosted) with built-in turn-end detection, up to 1,000 keywords, verbatim/clean filler control, and EU/US Zero Data Retention.
+- **Multi-speaker streaming transcription** (`streaming-multispeaker-transcription`): live speaker-attributed WebSocket transcription for up to 14 speakers.
 - **Speaker separation** (`speaker-separation`): 48 kHz 24-bit isolated FLAC speaker stems for 1 to 14 speakers across 9 languages.
 - **Hindi & Hinglish transcription** (`tara`) and HMAC-SHA256 webhook verification (`verifyWebhookSignature`).
 

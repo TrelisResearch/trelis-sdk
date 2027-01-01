@@ -652,13 +652,22 @@ class _AsyncRealtime:
     def streaming_asr(
         self,
         *,
-        model: str = "trelis-asr-turn-v1",
+        model: str = "streaming-transcription",
         language: str | None = None,
         turn_detection: str = "auto",
         include_fillers: bool = True,
+        keywords: list[str] | None = None,
+        script: str | None = None,
         encoding: str = "pcm_s16le",
         sample_rate: int = 16000,
     ) -> RealtimeStreamSession:
+        """Open a streaming transcription session (`WS /v1/audio/transcriptions/stream`).
+
+        Defaults to ``model="streaming-transcription"`` (pinned ``streaming-transcription-2.5``).
+        Set ``turn_detection`` to ``"auto"``, ``"advisory"``, or ``"manual"``, toggle verbal fillers
+        with ``include_fillers`` (verbatim when ``True``, clean when ``False``), and pass up to
+        1,000 ``keywords`` to bias domain vocabulary.
+        """
         params: dict[str, Any] = {
             "model": model,
             "turn_detection": turn_detection,
@@ -668,6 +677,12 @@ class _AsyncRealtime:
         }
         if language:
             params["language"] = language
+        if script and script.strip() and script.strip().lower() != "default":
+            params["script"] = script.strip()
+        if keywords:
+            cleaned = [kw.strip() for kw in keywords if kw and kw.strip()]
+            if cleaned:
+                params["keywords"] = json.dumps(cleaned, ensure_ascii=False)
         url = f"{_ws_base_url(self._c.base_url)}/v1/audio/transcriptions/stream?{urlencode(params)}"
         return RealtimeStreamSession(url, {"Authorization": f"Bearer {self._c.api_key}"})
 

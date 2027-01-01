@@ -104,6 +104,10 @@ def test_stt_inheritance_url_and_event_mapping():
     assert "mode=clean" in ms_url
     assert "include_fillers" not in ms_url  # The API refuses the two together when they disagree.
 
+    pinned_stt = STT(api_key="tk_live_test", model="streaming-transcription-2.5", turn_detection="advisory")
+    assert "model=streaming-transcription-2.5&" in pinned_stt.build_ws_url()
+    assert "turn_detection=advisory" in pinned_stt.build_ws_url()
+
     manual_stt = STT(api_key="tk_live_test", turn_detection="manual")
     assert manual_stt.capabilities.manual_flush is True
 
@@ -191,7 +195,7 @@ async def test_stt_sync_recognize_and_legacy_stream_pcm16():
             200,
             json={
                 "request_id": "req_sync_1",
-                "model": "streaming-transcription-1",
+                "model": "streaming-transcription-2.5",
                 "language": "en",
                 "text": "Hello Trelis.",
                 "duration_s": 0.1,

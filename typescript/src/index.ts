@@ -44,7 +44,16 @@ export interface SeparateOptions {
 
 export interface TranscribeOptions {
   fileName?: string;
-  model?: "batch" | "tara" | "multispeaker" | "trelis-asr-turn-v1";
+  model?:
+    | "single-speaker-transcription"
+    | "multispeaker-transcription"
+    | "streaming-transcription"
+    | "streaming-transcription-2.5"
+    | "tara"
+    | "batch"
+    | "multispeaker"
+    | "trelis-asr-turn-v1"
+    | (string & {});
   language?: string;
   mode?: string;
   responseFormat?: string;
@@ -79,10 +88,17 @@ export interface ChatOptions {
 }
 
 export interface StreamingAsrUrlOptions {
+  /** Streaming model ID. Defaults to "streaming-transcription" (pinned: "streaming-transcription-2.5"). */
   model?: string;
   language?: string;
-  turnDetection?: "auto" | "manual";
+  /** Turn-end detection mode: "auto" (default), "advisory", or "manual". */
+  turnDetection?: "auto" | "advisory" | "manual";
+  /** Keep verbal fillers ("um", "uh") when true (verbatim); strip them when false (clean). */
   includeFillers?: boolean;
+  /** Up to 1,000 custom vocabulary keywords. */
+  keywords?: string[];
+  /** Optional output script preference when supported by the selected language. */
+  script?: string;
   encoding?: "pcm_s16le" | "mulaw" | "alaw";
   sampleRate?: number;
 }
@@ -299,13 +315,20 @@ export class TrelisClient {
     streamingAsrUrl: (opts: StreamingAsrUrlOptions = {}): string => {
       const wsBase = this.baseUrl.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
       const qs = new URLSearchParams({
-        model: opts.model ?? "trelis-asr-turn-v1",
+        model: opts.model ?? "streaming-transcription",
         turn_detection: opts.turnDetection ?? "auto",
         include_fillers: opts.includeFillers === false ? "false" : "true",
         encoding: opts.encoding ?? "pcm_s16le",
         sample_rate: String(opts.sampleRate ?? 16000),
       });
       if (opts.language) qs.set("language", opts.language);
+      if (opts.script && opts.script.trim() && opts.script.trim().toLowerCase() !== "default") {
+        qs.set("script", opts.script.trim());
+      }
+      if (opts.keywords) {
+        const cleaned = opts.keywords.map((kw) => kw.trim()).filter(Boolean);
+        if (cleaned.length > 0) qs.set("keywords", JSON.stringify(cleaned));
+      }
       return `${wsBase}/v1/audio/transcriptions/stream?${qs.toString()}`;
     },
 

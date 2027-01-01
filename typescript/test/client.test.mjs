@@ -31,7 +31,26 @@ test("separate polls and downloads transcript artifact", async () => {
   const job = await client.audio.separate(new Uint8Array([1, 2, 3]), { pollIntervalMs: 5 });
   assert.equal(job.job_id, "job_ts_1");
   assert.equal(job.decodedArtifacts["transcript.json"].turns[0].text, "Hello from TS");
-  assert.match(client.realtime.streamingAsrUrl({ language: "en" }), /^wss:\/\/api\.trelis\.com\/v1\/audio\/transcriptions\/stream\?/);
+  const defaultStreamUrl = new URL(client.realtime.streamingAsrUrl({ language: "en" }));
+  assert.equal(defaultStreamUrl.origin, "wss://api.trelis.com");
+  assert.equal(defaultStreamUrl.pathname, "/v1/audio/transcriptions/stream");
+  assert.equal(defaultStreamUrl.searchParams.get("model"), "streaming-transcription");
+  assert.equal(defaultStreamUrl.searchParams.get("language"), "en");
+
+  const pinnedStreamUrl = new URL(
+    client.realtime.streamingAsrUrl({
+      model: "streaming-transcription-2.5",
+      turnDetection: "advisory",
+      includeFillers: false,
+      keywords: ["Trelis", "Smith, Jones"],
+      script: "hinglish",
+    })
+  );
+  assert.equal(pinnedStreamUrl.searchParams.get("model"), "streaming-transcription-2.5");
+  assert.equal(pinnedStreamUrl.searchParams.get("turn_detection"), "advisory");
+  assert.equal(pinnedStreamUrl.searchParams.get("include_fillers"), "false");
+  assert.deepEqual(JSON.parse(pinnedStreamUrl.searchParams.get("keywords")), ["Trelis", "Smith, Jones"]);
+  assert.equal(pinnedStreamUrl.searchParams.get("script"), "hinglish");
   assert.deepEqual(client.realtime.subprotocolAuth(), ["trelis.auth", "tk_live_ts"]);
 });
 

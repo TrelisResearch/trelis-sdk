@@ -97,6 +97,20 @@ async def test_async_client_and_realtime_urls():
         assert data == b"wavdata"
         ws_asr = client.realtime.streaming_asr(language="en")
         assert ws_asr._ws_url.startswith("wss://api.trelis.com/v1/audio/transcriptions/stream?")
+        assert "model=streaming-transcription&" in ws_asr._ws_url
+        ws_asr_pinned = client.realtime.streaming_asr(
+            model="streaming-transcription-2.5",
+            language="en",
+            turn_detection="advisory",
+            include_fillers=False,
+            keywords=["Trelis", "Smith, Jones"],
+            script="hinglish",
+        )
+        assert "model=streaming-transcription-2.5&" in ws_asr_pinned._ws_url
+        assert "turn_detection=advisory" in ws_asr_pinned._ws_url
+        assert "include_fillers=false" in ws_asr_pinned._ws_url
+        assert "script=hinglish" in ws_asr_pinned._ws_url
+        assert "keywords=" in ws_asr_pinned._ws_url
         ws_dup = client.realtime.duplex_text(input_mode="audio")
         assert ws_dup._ws_url.startswith("wss://api.trelis.com/v1/duplex/text?")
         assert "input_mode=audio" in ws_dup._ws_url

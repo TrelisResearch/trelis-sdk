@@ -74,7 +74,7 @@ worker = PipelineWorker(
 
 ### Supported Models
 
-- **Streaming STT (`TrelisSTTService`, GA):** `streaming-transcription` (480 ms causal streaming with native turn detection) and `streaming-multispeaker-transcription` (live speaker-attributed transcription, with the speaker label in each frame's `user_id`). Pass `keywords=[...]` to help it recognize names and jargon.
+- **Streaming STT (`TrelisSTTService`, GA):** `streaming-transcription` (pinned `streaming-transcription-2.5`, `$0.08/hr` all-in: 20 warm languages, built-in turn-end detection via `turn_detection` `"auto"` / `"advisory"` / `"manual"`, up to 1,000 `keywords`, verbatim/clean `include_fillers`, EU/US Zero Data Retention) and `streaming-multispeaker-transcription` (live speaker-attributed transcription, with the speaker label in each frame's `user_id`).
 - **Streaming TTS (`TrelisTTSService`, GA):**
   - `streaming-text-to-speech-en` (aliases `streaming-tts-en`, `tts-en`, `tts-en-1`): English voices (`aoife`, `conor`, `claire`, `hannah`, `oliver`, `maya`, `ethan`, `arjun`, or `default`).
   - `tts` (aliases `multilingual-eu-tts`, `text-to-speech`, `text-to-speech-1`): European languages (`en`, `fr`, `es`, `de`, `it`, `pt`, `nl`).

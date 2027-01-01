@@ -16,8 +16,8 @@ export TRELIS_API_KEY="tk_live_..."
 - **Voice agent (`model="cascade"`)**: speech-to-speech WebSocket agent in English with interruptions, built-in voices or voice cloning, and tool calling (`client.realtime.voice_agent(...)`).
 - **Single-speaker batch transcription** (`model="single-speaker-transcription"`): 46 languages including Irish, sync (`<= 28 s`) or async up to 4 hours, toggleable fillers, JSON/SRT/VTT.
 - **Multi-speaker batch transcription** (`model="multispeaker-transcription"`): speaker-labelled, cased, punctuated transcripts with word timestamps for up to 14 speakers across 41 languages.
-- **Streaming transcription** (`model="streaming-transcription"`): always-warm 480 ms causal WebSocket ASR across 20 core languages (46 hosted) with native turn endpointing (`turn.eager_end`, `turn.resume`, `turn.end`) and mid-stream filler toggles.
-- **Multi-speaker streaming transcription** (`model="streaming-multispeaker-transcription"`): always-warm 480 ms causal live diarization for up to 14 speakers.
+- **Streaming transcription** (`model="streaming-transcription"`, pinned `streaming-transcription-2.5`, `$0.08/hr` all-in): always-warm WebSocket transcription across 20 warm languages (46 hosted) with built-in turn-end detection (`turn.eager_end`, `turn.resume`, `turn.end`), up to 1,000 keywords, verbatim/clean filler control (`include_fillers`), and EU/US Zero Data Retention.
+- **Multi-speaker streaming transcription** (`model="streaming-multispeaker-transcription"`): live speaker-attributed transcription for up to 14 speakers.
 - **Speaker separation** (`model="speaker-separation"`): splits mono recordings into isolated 48 kHz 24-bit FLAC speaker tracks for 1 to 14 speakers across 9 languages with zero caller hints.
 - **Hindi & Hinglish transcription** (`model="tara"`): Devanagari Hindi and code-switched Latin Hinglish.
 
@@ -55,6 +55,34 @@ with open("clip.mp3", "rb") as f:
         file=f,
     )
 print(result.text)
+```
+
+### Streaming Transcription (Async WebSocket)
+
+Defaults to `model="streaming-transcription"` (pinned `streaming-transcription-2.5`, `$0.08/hr` all-in). Supports `turn_detection` (`"auto"`, `"advisory"`, or `"manual"`), `include_fillers` (verbatim when `True`, clean when `False`), and up to 1,000 `keywords`.
+
+```python
+import asyncio
+from trelis import AsyncTrelisClient
+
+
+async def main():
+    async with AsyncTrelisClient() as client:
+        async with client.realtime.streaming_asr(
+            language="en",
+            turn_detection="auto",
+            include_fillers=False,
+            keywords=["Trelis"],
+        ) as stream:
+            with open("utterance_16k.pcm", "rb") as f:
+                while chunk := f.read(3200):
+                    await stream.send_audio(chunk)
+            await stream.finish()
+            async for event in stream:
+                print(event["type"], event.get("text", ""))
+
+
+asyncio.run(main())
 ```
 
 ### Real-Time Voice Agent (Async WebSocket)

@@ -45,7 +45,13 @@ class TranscriptFrameEvent:
 
 @dataclass
 class TrelisSTTSettings(STTSettings):
-    """Runtime-updatable settings for :class:`TrelisSTTService`."""
+    """Runtime-updatable settings for :class:`TrelisSTTService`.
+
+    - ``model``: defaults to ``"streaming-transcription"`` (pinned ``"streaming-transcription-2.5"``).
+    - ``turn_detection``: ``"auto"`` (default), ``"advisory"``, or ``"manual"``.
+    - ``include_fillers``: keep verbal fillers when ``True`` (verbatim) or strip them when ``False`` (clean).
+    - ``keywords``: up to 1,000 custom vocabulary terms.
+    """
 
     turn_detection: str | NotGiven = field(default_factory=lambda: NOT_GIVEN)
     include_fillers: bool | NotGiven = field(default_factory=lambda: NOT_GIVEN)
