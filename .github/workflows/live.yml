@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # Adds pipefail, so that piping into tee cannot hide a failure.
+
 jobs:
   live:
     # Pull requests from forks cannot read the key.
