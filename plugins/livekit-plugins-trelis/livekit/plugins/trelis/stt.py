@@ -32,7 +32,6 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 DEFAULT_MODEL = "streaming-transcription"
 MULTISPEAKER_PREFIX = "streaming-multispeaker"
-MULTISPEAKER_OPEN_TIMEOUT_S = 120.0  # Its server starts on demand.
 
 
 class SpeechEventType(str, Enum):
@@ -399,10 +398,9 @@ class RecognizeStream(lk_stt.RecognizeStream):
         url = self._trelis_stt.build_ws_url(language=self._language)
         headers = {"Authorization": f"Bearer {self._trelis_stt.api_key}"}
         try:
-            timeout = self._conn_options.timeout
-            if self._trelis_stt._is_multispeaker():
-                timeout = max(timeout, MULTISPEAKER_OPEN_TIMEOUT_S)
-            ws = await self._trelis_stt._connect_ws(url, headers, timeout=timeout)
+            ws = await self._trelis_stt._connect_ws(
+                url, headers, timeout=self._conn_options.timeout
+            )
         except InvalidStatus as exc:
             status_code = exc.response.status_code
             raise APIStatusError(

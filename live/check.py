@@ -221,13 +221,14 @@ def pipecat_cases() -> dict[str, Case]:
 
 def livekit_cases() -> dict[str, Case]:
     from livekit import rtc
+    from livekit.agents import APIConnectOptions
     from livekit.agents import stt as lk_stt
     from livekit.plugins import trelis
 
     def frame(pcm: bytes) -> rtc.AudioFrame:
         return rtc.AudioFrame(pcm, RATE, 1, len(pcm) // 2)
 
-    async def transcribe(service: trelis.STT) -> list[tuple[str, str]]:
+    async def transcribe(service: trelis.STT, timeout: float = 10) -> list[tuple[str, str]]:
         finals: list[tuple[str, str]] = []
 
         async def listen() -> None:
@@ -236,7 +237,7 @@ def livekit_cases() -> dict[str, Case]:
                     best = event.alternatives[0]
                     finals.append((best.speaker_id or "", best.text))
 
-        async with service.stream() as stream:
+        async with service.stream(conn_options=APIConnectOptions(timeout=timeout)) as stream:
             listener = asyncio.create_task(listen())
             await in_real_time(lambda pcm: stream.push_frame(frame(pcm)))
             stream.end_input()
@@ -251,7 +252,7 @@ def livekit_cases() -> dict[str, Case]:
 
     async def multispeaker(_: dict[str, str]) -> str:
         service = trelis.STT(model="streaming-multispeaker-transcription", language="en", mode="clean")
-        finals = await transcribe(service)
+        finals = await transcribe(service, timeout=120)  # Its server starts on demand.
         expect_two_speakers(finals)
         return f"{len(finals)} pieces from 2 speakers"
 
