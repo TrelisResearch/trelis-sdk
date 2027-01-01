@@ -2,6 +2,12 @@
 
 All notable changes to `livekit-plugins-trelis` are documented in this file.
 
+## 0.3.1 - 2027-01-01
+
+### Fixed
+
+- Multi-speaker STT uses the `timeout` in `conn_options` again. 0.3.0 raised it to 120 seconds, which stopped a fallback adapter from moving on in time. To wait for its server to start, set a longer `timeout`.
+
 ## 0.3.0 - 2026-12-31
 
 ### Fixed

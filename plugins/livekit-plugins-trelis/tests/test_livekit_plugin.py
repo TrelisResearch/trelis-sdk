@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 from livekit import rtc
-from livekit.agents import APIConnectOptions, APIStatusError
+from livekit.agents import APIConnectOptions, APIStatusError, APITimeoutError
 from livekit.agents import stt as lk_stt
 from livekit.agents import tts as lk_tts
 from livekit.plugins.trelis import (
@@ -243,8 +243,27 @@ async def test_stt_sync_recognize_and_legacy_stream_pcm16():
     await http.aclose()
 
 
+@pytest.mark.asyncio
+async def test_multispeaker_uses_the_configured_connection_timeout():
+    # A fallback adapter relies on this to move on to its next provider.
+    timeouts: list[float] = []
+
+    async def times_out(url: str, headers: dict[str, str], *, timeout: float) -> None:
+        del url, headers
+        timeouts.append(timeout)
+        raise TimeoutError
+
+    stt = STT(api_key="tk_live_test", model="streaming-multispeaker-transcription")
+    stt._connect_ws = times_out  # type: ignore[method-assign]
+    stream = stt.stream(conn_options=APIConnectOptions(max_retry=0, timeout=0.1))
+    with pytest.raises(APITimeoutError):
+        await asyncio.wait_for(anext(stream), timeout=5)
+    await stream.aclose()
+    assert timeouts == [0.1]
+
+
 def test_tts_settings_and_request_body():
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
 
     tts_en = TTS(
         api_key="tk_live_test", model="streaming-text-to-speech-en", voice="aoife"
