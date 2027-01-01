@@ -1,6 +1,6 @@
 {
   "name": "@trelis/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Official TypeScript/JavaScript SDK for the Trelis Speech API (batch and streaming transcription, live multi-speaker diarization, and 48 kHz speaker separation with Zero Data Retention).",
   "homepage": "https://trelis.com/api/",
   "repository": {

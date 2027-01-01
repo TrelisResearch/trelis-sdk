@@ -2,6 +2,12 @@
 
 All notable changes to `livekit-plugins-trelis` are documented in this file.
 
+## 0.3.1 - 2027-01-01
+
+### Changed
+
+- Updated package metadata, README, and `STT` docstrings for Streaming Transcription 2.5 (`streaming-transcription` / `streaming-transcription-2.5`, `turn_detection` `"advisory"`, up to 1,000 `keywords`, and `$0.08/hr` all-in pricing), removing legacy internal chunk-size terminology.
+
 ## 0.3.0 - 2026-12-31
 
 ### Fixed

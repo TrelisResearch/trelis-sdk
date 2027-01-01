@@ -16,7 +16,7 @@ from livekit.plugins.trelis.stt import (
 )
 from livekit.plugins.trelis.tts import TTS, ChunkedStream
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 logger = logging.getLogger("livekit.plugins.trelis")
 
