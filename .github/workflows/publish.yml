@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - "v*"
+    # A merged plugin version. Only small fixes publish from here, and only after the live check passes.
+    branches: [main]
+    paths:
+      - "plugins/*/pyproject.toml"
   workflow_dispatch:
     inputs:
       packages:
@@ -29,7 +33,31 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # Adds pipefail, so that piping into tee cannot hide a failure.
+
 jobs:
+  small-fixes:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    outputs:
+      livekit: ${{ steps.compare.outputs.livekit }}
+      pipecat: ${{ steps.compare.outputs.pipecat }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: compare
+        run: python3 live/small_fixes.py | tee -a "$GITHUB_OUTPUT"
+
+  live:
+    needs: small-fixes
+    if: needs.small-fixes.outputs.livekit == 'true' || needs.small-fixes.outputs.pipecat == 'true'
+    permissions:
+      contents: read
+      issues: write # Asked for by its scheduled report job, which does not run here.
+    uses: ./.github/workflows/live.yml
+    secrets: inherit
+
   build-python:
     runs-on: ubuntu-24.04
     steps:
@@ -63,7 +91,7 @@ jobs:
     needs: build-python
     runs-on: ubuntu-24.04
     if: >-
-      (github.event_name == 'push' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+      (github.ref_type == 'tag' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
       (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'trelis'))
     environment:
       name: pypi
@@ -81,11 +109,13 @@ jobs:
           skip-existing: true
 
   publish-pypi-livekit:
-    needs: build-python
+    needs: [build-python, small-fixes, live]
     runs-on: ubuntu-24.04
     if: >-
-      (github.event_name == 'push' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'plugins_only' || inputs.packages == 'livekit-plugins-trelis'))
+      !cancelled() && needs.build-python.result == 'success' && (
+      (github.ref_type == 'tag' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'plugins_only' || inputs.packages == 'livekit-plugins-trelis')) ||
+      (needs.small-fixes.outputs.livekit == 'true' && needs.live.result == 'success'))
     environment:
       name: pypi
       url: https://pypi.org/p/livekit-plugins-trelis
@@ -102,11 +132,13 @@ jobs:
           skip-existing: true
 
   publish-pypi-pipecat:
-    needs: build-python
+    needs: [build-python, small-fixes, live]
     runs-on: ubuntu-24.04
     if: >-
-      (github.event_name == 'push' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'plugins_only' || inputs.packages == 'pipecat-trelis'))
+      !cancelled() && needs.build-python.result == 'success' && (
+      (github.ref_type == 'tag' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'plugins_only' || inputs.packages == 'pipecat-trelis')) ||
+      (needs.small-fixes.outputs.pipecat == 'true' && needs.live.result == 'success'))
     environment:
       name: pypi
       url: https://pypi.org/p/pipecat-trelis
@@ -126,7 +158,7 @@ jobs:
     needs: build-python
     runs-on: ubuntu-24.04
     if: >-
-      (github.event_name == 'push' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
+      (github.ref_type == 'tag' && vars.PYPI_PUBLISH_ENABLED == 'true') ||
       (github.event_name == 'workflow_dispatch' && (inputs.packages == 'all' || inputs.packages == 'trelis-mcp'))
     environment:
       name: pypi
@@ -146,7 +178,7 @@ jobs:
   publish-npm:
     runs-on: ubuntu-24.04
     if: >-
-      (github.event_name == 'push' && vars.NPM_PUBLISH_ENABLED == 'true') ||
+      (github.ref_type == 'tag' && vars.NPM_PUBLISH_ENABLED == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_npm == true)
     steps:
       - uses: actions/checkout@v4

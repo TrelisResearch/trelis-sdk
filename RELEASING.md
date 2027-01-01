@@ -23,6 +23,7 @@ The core Python SDK package (`python/pyproject.toml`) publishes as `trelis` from
 ### Publishing
 
 - **Manual publish (recommended for initial rollout):** run the `Publish Packages` workflow via `workflow_dispatch` and choose `plugins_only` (publishes `livekit-plugins-trelis` and `pipecat-trelis`) or `all`.
+- **Small plugin fixes publish themselves:** merging a version whose last part went up (0.4.0 to 0.4.1) publishes that plugin once the live check passes on `main`. Raise an earlier part for a new feature or a breaking change, and publish it by hand.
 - **Tag-based publish:** once PyPI Trusted Publishers are configured, set repository variable `PYPI_PUBLISH_ENABLED=true` and push a `v*` tag (e.g. `v0.1.0`).
 
 ## Live plugin check
