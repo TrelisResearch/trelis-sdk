@@ -14,9 +14,9 @@ from livekit.plugins.trelis.stt import (
     SpeechEvent,
     SpeechEventType,
 )
-from livekit.plugins.trelis.tts import TTS, ChunkedStream, default_sample_rate_for_model
+from livekit.plugins.trelis.tts import TTS, ChunkedStream
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 
 logger = logging.getLogger("livekit.plugins.trelis")
 
@@ -44,6 +44,5 @@ __all__ = [
     "TrelisPlugin",
     "__version__",
     "create_llm",
-    "default_sample_rate_for_model",
     "realtime",
 ]

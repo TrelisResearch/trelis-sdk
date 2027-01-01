@@ -115,6 +115,7 @@ class TrelisRealtimeLLMService(LLMService):
         api_key: str | None = None,
         base_url: str = "https://api.trelis.com",
         greeting: str | None = None,
+        extra: dict[str, Any] | None = None,
         settings: TrelisRealtimeLLMSettings | None = None,
         **kwargs: Any,
     ) -> None:
@@ -124,6 +125,7 @@ class TrelisRealtimeLLMService(LLMService):
             api_key: Trelis API key. Defaults to the ``TRELIS_API_KEY`` environment variable.
             base_url: API root.
             greeting: Words the agent speaks as soon as the call starts.
+            extra: Any other ``session.start`` option the API accepts, sent as it is.
             settings: Instructions (``system_instruction``), ``voice``, ``language``, ``model``,
                 ``style_preset`` (``conversational``, ``concise``, ``formal`` or ``warm``),
                 ``keywords`` to recognize, and the turn-taking options ``turn_patience`` and
@@ -155,6 +157,7 @@ class TrelisRealtimeLLMService(LLMService):
         self.api_key = (api_key or os.environ.get("TRELIS_API_KEY", "")).strip()
         self.base_url = base_url.rstrip("/")
         self._greeting = greeting
+        self._extra = dict(extra or {})
         self._resampler = create_stream_resampler()
 
         self._context: LLMContext | None = None
@@ -283,6 +286,7 @@ class TrelisRealtimeLLMService(LLMService):
             "keywords": self._settings.keywords if is_given(self._settings.keywords) else None,
             # Keep playback_hold off: Pipecat transports clear queued audio on InterruptionFrame rather
             # than pausing and resuming it, and the server already pauses sending new chunks on speech.start.
+            **self._extra,
         }
         return {key: value for key, value in start.items() if value is not None and value != "" and value != []}, first_text
 

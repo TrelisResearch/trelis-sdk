@@ -44,7 +44,6 @@ from pipecat_trelis import (
     TrelisTTSService,
     TrelisTTSSettings,
     create_llm_service,
-    default_sample_rate_for_model,
     map_ws_event_to_frame,
 )
 from websockets.protocol import State
@@ -148,9 +147,10 @@ def test_stt_ws_url_settings_and_frame_mapping():
 
 
 def test_stt_keywords_may_contain_commas():
-    svc = TrelisSTTService(api_key="tk_live_test", keywords=["Trelis", "Smith, Jones"])
+    svc = TrelisSTTService(api_key="tk_live_test", keywords=["Trelis", "Smith, Jones"], extra={"silence_backstop_s": 5})
     query = parse_qs(urlsplit(svc.build_ws_url()).query)
     assert json.loads(query["keywords"][0]) == ["Trelis", "Smith, Jones"]
+    assert query["silence_backstop_s"] == ["5"]
 
 
 async def test_multispeaker_transcripts_carry_the_speaker():
@@ -311,35 +311,7 @@ async def test_stt_pipeline_finalize_metrics_and_empty_flush():
     )
 
 
-def test_tts_inheritance_settings_and_sample_rates():
-    for model_24k in (
-        "streaming-text-to-speech-en",
-        "streaming-text-to-speech-1-en",
-        "streaming-tts-en",
-        "streaming-tts-1-en",
-        "tts-en",
-        "tts-en-1",
-        "streaming-text-to-speech",
-        "streaming-text-to-speech-2",
-        "streaming-tts-2-en",
-        "tts-en-2",
-    ):
-        assert default_sample_rate_for_model(model_24k) == 24000
-
-    for model_48k in (
-        "tts",
-        "tts-1",
-        "multilingual-eu-tts",
-        "text-to-speech",
-        "text-to-speech-1",
-        "tts-egyptian",
-        "tts-egyptian-1",
-        "egyptian-arabic-tts",
-        "text-to-speech-egyptian",
-        "text-to-speech-egyptian-1",
-    ):
-        assert default_sample_rate_for_model(model_48k) == 48000
-
+def test_tts_inheritance_and_settings():
     tts_en = TrelisTTSService(
         api_key="tk_live_test",
         settings=TrelisTTSSettings(
@@ -352,7 +324,6 @@ def test_tts_inheritance_settings_and_sample_rates():
     assert tts_en.model == "streaming-text-to-speech-en"
     assert tts_en.voice == "aoife"
     assert tts_en.language == "en"
-    assert tts_en.native_sample_rate == 24000
     assert tts_en.build_request_body("Hello!") == {
         "model": "streaming-text-to-speech-en",
         "voice": "aoife",
@@ -362,8 +333,8 @@ def test_tts_inheritance_settings_and_sample_rates():
         "language": "en",
     }
 
-    tts_eg = TrelisTTSService(api_key="tk_live_test", model="egyptian-arabic-tts")
-    assert tts_eg.native_sample_rate == 48000
+    tts_extra = TrelisTTSService(api_key="tk_live_test", extra={"speed": 1.1})
+    assert tts_extra.build_request_body("Hello!")["speed"] == 1.1
 
 
 async def test_tts_pipeline_emits_started_audio_stopped_and_metrics():
