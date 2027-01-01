@@ -2,11 +2,17 @@
 
 All notable changes to `livekit-plugins-trelis` are documented in this file.
 
-## 0.3.1 - 2027-01-01
+## 0.3.2 - 2027-01-01
 
 ### Fixed
 
 - Multi-speaker STT uses the `timeout` in `conn_options` again. 0.3.0 raised it to 120 seconds, which stopped a fallback adapter from moving on in time. To wait for its server to start, set a longer `timeout`.
+
+## 0.3.1 - 2027-01-01
+
+### Changed
+
+- Updated package metadata, README, and `STT` docstrings for Streaming Transcription 2.5 (`streaming-transcription` / `streaming-transcription-2.5`, `turn_detection` `"advisory"`, up to 1,000 `keywords`, and `$0.08/hr` all-in pricing), removing legacy internal chunk-size terminology.
 
 ## 0.3.0 - 2026-12-31
 

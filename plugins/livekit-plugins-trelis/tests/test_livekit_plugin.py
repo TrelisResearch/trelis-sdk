@@ -263,7 +263,7 @@ async def test_multispeaker_uses_the_configured_connection_timeout():
 
 
 def test_tts_settings_and_request_body():
-    assert __version__ == "0.3.1"
+    assert __version__ == "0.3.2"
 
     tts_en = TTS(
         api_key="tk_live_test", model="streaming-text-to-speech-en", voice="aoife"
